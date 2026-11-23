@@ -346,6 +346,8 @@ enum _S { busy, offline, failed, done }
 
 class _CreateStepState extends State<_CreateStep> {
   _S _s = _S.busy;
+  ApiError? _err;
+  bool _running = false;
 
   @override
   void initState() {
@@ -354,14 +356,21 @@ class _CreateStepState extends State<_CreateStep> {
   }
 
   Future<void> _run() async {
+    if (_running) return;
+    _running = true;
     if (_s != _S.busy) setState(() => _s = _S.busy);
     try {
       await widget.create();
     } catch (e) {
       if (!mounted) return;
       final net = e is! ApiError || e.status == 0 || e.code == 'offline';
-      setState(() => _s = net ? _S.offline : _S.failed);
+      setState(() {
+        _s = net ? _S.offline : _S.failed;
+        _err = e is ApiError ? e : null;
+      });
       return;
+    } finally {
+      _running = false;
     }
     if (!mounted) return;
     setState(() => _s = _S.done);
@@ -370,18 +379,28 @@ class _CreateStepState extends State<_CreateStep> {
     if (mounted) widget.onDone();
   }
 
+  void _pop(int n) {
+    for (var i = 0; i < n; i++) {
+      Navigator.pop(context);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final bad = _s == _S.offline || _s == _S.failed;
+    final emailTaken = _err?.code == 'email_in_use';
+    final retryable = _s == _S.offline || (_err?.status ?? 0) >= 500;
     final text = switch (_s) {
       _S.busy => 'One moment...',
       _S.offline => 'Oops, no internet! Connect once to set up, then you can play offline.',
-      _S.failed => "Hmm, that didn't work. Let's try again.",
+      _S.failed when emailTaken => 'This email already has a LevelUp account.',
+      _S.failed => "Hmm, that didn't work. Let's check your answers.",
       _S.done => "Awesome, ${widget.name}! Let's level up!",
     };
     return PopScope(
-      canPop: false,
+      canPop: bad,
       child: _Page(
+        back: bad,
         child: Column(children: [
           PixelArt(
               switch (_s) {
@@ -394,7 +413,10 @@ class _CreateStepState extends State<_CreateStep> {
           Text(text, style: pixelText(_s == _S.done ? 20 : 14), textAlign: TextAlign.center),
           if (bad) ...[
             const SizedBox(height: 24),
-            PixelButton('TRY AGAIN', onTap: _run),
+            if (retryable) PixelButton('TRY AGAIN', onTap: _run),
+            if (_s == _S.failed)
+              PixelButton(emailTaken ? 'CHANGE EMAIL' : 'CHANGE MY ANSWERS',
+                  color: C.ink2, onTap: () => _pop(emailTaken ? 1 : 3)),
           ],
         ]),
       ),
