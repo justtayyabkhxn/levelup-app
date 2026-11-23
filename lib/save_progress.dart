@@ -75,7 +75,7 @@ class _SaveProgressState extends State<SaveProgress> {
       setState(() {
         _busy = false;
         _taken = e is ApiError && e.status == 409 && e.code == 'email_in_use';
-        _msg = _taken ? 'This email already has a LevelUp account' : _friendly(e);
+        _msg = _taken ? takenEmailCopy((e as ApiError).holder) : _friendly(e);
       });
       return;
     }

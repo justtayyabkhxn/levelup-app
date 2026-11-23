@@ -10,7 +10,8 @@ import 'store.dart';
 class ApiError implements Exception {
   final int status;
   final String code;
-  const ApiError(this.status, this.code);
+  final String? holder; // first name of the account that owns a taken email
+  const ApiError(this.status, this.code, [this.holder]);
   @override
   String toString() => 'ApiError($status, $code)';
 }
@@ -25,6 +26,8 @@ class Profile {
   final String? email;
   final List<int> faces;
   final Map<String, int> bests;
+  final String chestDay; // IST day of the last chest claim ('' = never)
+  final int chestStreak;
   const Profile({
     required this.id,
     required this.name,
@@ -36,6 +39,8 @@ class Profile {
     required this.streak,
     required this.bests,
     this.email,
+    this.chestDay = '',
+    this.chestStreak = 0,
   });
 
   factory Profile.fromJson(Map j) => Profile(
@@ -50,6 +55,17 @@ class Profile {
         streak: _count(j['streak']),
         bests: ((j['bests'] as Map?) ?? {})
             .map((k, v) => MapEntry('$k', (v as num).toInt())),
+        chestDay: '${(j['chest'] as Map?)?['day'] ?? ''}',
+        chestStreak: ((j['chest'] as Map?)?['streak'] as num?)?.toInt() ?? 0,
+      );
+
+  Profile copyWith({int? coins, int? face, String? chestDay, int? chestStreak}) => Profile(
+        id: id, name: name, grade: grade, email: email,
+        coins: coins ?? this.coins,
+        face: face ?? this.face,
+        emailVerified: emailVerified, faces: faces, streak: streak, bests: bests,
+        chestDay: chestDay ?? this.chestDay,
+        chestStreak: chestStreak ?? this.chestStreak,
       );
 
   /// Local persistence; fromJson reads it back (streak as a plain int).
@@ -64,6 +80,7 @@ class Profile {
         'faces': faces,
         'streak': streak,
         'bests': bests,
+        'chest': {'day': chestDay, 'streak': chestStreak},
       };
 }
 
@@ -116,6 +133,18 @@ class RunResult {
       );
 }
 
+class ChestResult {
+  final int won, coins;
+  final String day;
+  final int streak;
+  const ChestResult(this.won, this.coins, this.day, this.streak);
+}
+
+/// 409 email_in_use copy; names the account holder when the server sent one.
+String takenEmailCopy(String? holder) => holder == null || holder.isEmpty
+    ? 'This email already has a LevelUp account'
+    : "This email is used by $holder's account.";
+
 /// Same formula as the server.
 int coinsFor(int correct, int total, bool newBest) =>
     correct + (total > 0 && correct / total >= 0.8 ? 5 : 0) + (newBest ? 5 : 0);
@@ -149,7 +178,7 @@ class Api {
       throw const ApiError(401, 'unauthorized');
     }
     if (res.statusCode >= 400) {
-      throw ApiError(res.statusCode, '${j['error'] ?? 'error'}');
+      throw ApiError(res.statusCode, '${j['error'] ?? 'error'}', j['holder'] as String?);
     }
     return j;
   }
@@ -177,6 +206,25 @@ class Api {
         'grade': ?grade,
         'face': ?face,
       }));
+
+  /// Opens today's chest on the server (once per IST day); updates coins and profile.
+  Future<ChestResult> claimChest() async {
+    final j = await _send('POST', '/me/chest');
+    final c = j['chest'] as Map;
+    final r = ChestResult((j['won'] as num).toInt(), (j['coins'] as num).toInt(),
+        '${c['day']}', (c['streak'] as num).toInt());
+    Store.setCoins(r.coins);
+    final p = Store.profile;
+    if (p != null) Store.profile = p.copyWith(coins: r.coins, chestDay: r.day, chestStreak: r.streak);
+    return r;
+  }
+
+  /// Buys a face for 50 coins; the server owns the balance and the faces list.
+  Future<Profile> buyFace(int face) async {
+    final p = _profile(await _send('POST', '/me/faces', {'face': face}));
+    Store.setCoins(p.coins);
+    return p;
+  }
 
   Future<List<Question>> questions(String game) async {
     final grade = Store.profile?.grade ?? 0;

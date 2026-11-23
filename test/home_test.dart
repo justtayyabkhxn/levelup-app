@@ -27,7 +27,24 @@ class FakeApi extends Api {
   Future<void> flushQueue() => _do('flush', null);
   @override
   Future<Profile> update({String? name, int? grade, int? face}) =>
-      _do('update(grade: $grade)', Store.profile = prof(grade: grade ?? p.grade));
+      _do(face != null ? 'update(face: $face)' : 'update(grade: $grade)', Store.profile = prof(grade: grade ?? p.grade));
+  @override
+  Future<ChestResult> claimChest() async {
+    await _do('chest', null);
+    Store.setCoins(Store.coins.value + 30);
+    return ChestResult(30, Store.coins.value, '2026-11-23', 2);
+  }
+
+  @override
+  Future<Profile> buyFace(int face) async {
+    calls.add('buy:$face');
+    if (fail['buy'] != null) throw fail['buy']!;
+    Store.setCoins(Store.coins.value - 50);
+    return Store.profile = Profile(
+        id: 's', name: 'Aarav', grade: p.grade, coins: Store.coins.value, face: 0,
+        emailVerified: false, faces: [0, face], streak: 0, bests: const {});
+  }
+
   @override
   Future<void> sendCode(String email, String purpose) => _do('send:$purpose', null);
   @override
@@ -127,6 +144,60 @@ void main() {
     await t.pump();
     expect(api.calls, ['send:verify', 'send:login', 'verify:login']);
     expect(find.text('Welcome back!'), findsOneWidget);
+  });
+
+  testWidgets('409 with a holder names whose account it is', (t) async {
+    await sendFromEmailStep(
+        t, FakeApi(prof(), fail: {'send:verify': const ApiError(409, 'email_in_use', 'Aarav')}));
+    expect(find.text("This email is used by Aarav's account."), findsOneWidget);
+    expect(find.text('LOG IN INSTEAD'), findsOneWidget);
+  });
+
+  testWidgets('chest dialog claims through the server; offline shows the friendly line', (t) async {
+    final api = FakeApi(prof());
+    await boot(t, ChestDialog(api: api));
+    Store.profile = prof();
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(MaterialApp(home: ChestDialog(api: api)));
+    await t.tap(find.text('OPEN'));
+    await t.pump();
+    await t.pump(const Duration(seconds: 2));
+    expect(api.calls, ['chest']);
+    expect(find.text('+30'), findsOneWidget);
+    expect(Store.coins.value, 30);
+    final off = FakeApi(prof(), fail: {'chest': Exception('offline')});
+    await boot(t, ChestDialog(api: off));
+    Store.profile = prof();
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(MaterialApp(home: ChestDialog(api: off)));
+    await t.tap(find.text('OPEN'));
+    await t.pump();
+    await t.pump();
+    expect(find.text('Connect to the internet to open the chest'), findsOneWidget);
+  });
+
+  testWidgets('faces roll buys on the server; offline keeps coins and shows a message', (t) async {
+    final api = FakeApi(prof());
+    await boot(t, FacesPage(api: api));
+    Store.profile = prof();
+    Store.setCoins(60);
+    await t.pump();
+    await t.tap(find.text('OPEN 50'));
+    await t.pump();
+    await t.pump(const Duration(seconds: 3));
+    expect(api.calls.first.startsWith('buy:'), true);
+    expect(api.calls.last.startsWith('update(face:'), true); // new face is picked on the server too
+    expect(Store.coins.value, 10);
+    final off = FakeApi(prof(), fail: {'buy': Exception('offline')});
+    await boot(t, FacesPage(api: off));
+    Store.profile = prof();
+    Store.setCoins(60);
+    await t.pump();
+    await t.tap(find.text('OPEN 50'));
+    await t.pump();
+    await t.pump();
+    expect(find.text('Connect to the internet to get a face'), findsOneWidget);
+    expect(Store.coins.value, 60);
   });
 
   testWidgets('503 mail_unavailable shows the friendly copy', (t) async {

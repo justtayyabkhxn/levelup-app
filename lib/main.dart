@@ -196,7 +196,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             sliver: SliverToBoxAdapter(
               child: _Hero(
-                onFaces: () => _open(const FacesPage()),
+                onFaces: () => _open(FacesPage(api: _api)),
                 onChest: () async {
                   _buzz();
                   await showGeneralDialog(
@@ -207,7 +207,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
                     transitionDuration: const Duration(milliseconds: 300),
                     transitionBuilder: (_, a, _, child) => Transform.scale(
                         scale: Curves.easeOutBack.transform(a.value), child: child),
-                    pageBuilder: (_, _, _) => const ChestDialog(),
+                    pageBuilder: (_, _, _) => ChestDialog(api: _api),
                   );
                   if (mounted) setState(() {});
                 },
@@ -504,7 +504,8 @@ final _mystery = Sprite.rows([
 const facePrice = 50;
 
 class FacesPage extends StatefulWidget {
-  const FacesPage({super.key});
+  final Api? api;
+  const FacesPage({super.key, this.api});
   @override
   State<FacesPage> createState() => _FacesPageState();
 }
@@ -513,12 +514,27 @@ class _FacesPageState extends State<FacesPage> {
   Sprite _reveal = _mystery;
   int _burstKey = 0;
   bool _rolling = false;
+  String? _msg;
+  Api get _api => widget.api ?? Api.i;
 
   Future<void> _roll() async {
     final locked = [for (var i = 0; i < 36; i++) if (!Store.unlocked.contains(i)) i];
-    if (_rolling || locked.isEmpty || !Store.spend(facePrice)) return;
+    if (_rolling || locked.isEmpty || Store.coins.value < facePrice) return;
     _rolling = true;
     final pick = locked[Random().nextInt(locked.length)];
+    try {
+      await _api.buyFace(pick); // server takes the coins and records the face
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _rolling = false;
+        _msg = e is ApiError && e.status >= 400 && e.status < 500 && e.status != 408
+            ? "Couldn't get a face. Try again."
+            : 'Connect to the internet to get a face';
+      });
+      return;
+    }
+    if (mounted) setState(() => _msg = null);
     // shuffle through moods, slowing down, then land
     for (var k = 0; k < 9; k++) {
       await Future.delayed(Duration(milliseconds: 60 + k * 25));
@@ -529,8 +545,8 @@ class _FacesPageState extends State<FacesPage> {
     }
     await Future.delayed(const Duration(milliseconds: 260));
     if (!mounted) return;
-    Store.unlock(pick);
     Store.pickFace(pick);
+    _api.update(face: pick).then((_) {}, onError: (_) {});
     Sfx.play('unlock');
     if (Store.haptics) HapticFeedback.mediumImpact();
     setState(() {
@@ -578,6 +594,10 @@ class _FacesPageState extends State<FacesPage> {
                   const SizedBox(height: 4),
                   Text('Faces play every game with you', style: pixelText(10, C.ink, false)),
                   const SizedBox(height: 12),
+                  if (_msg != null) ...[
+                    Text(_msg!, style: pixelText(10, C.white, false)),
+                    const SizedBox(height: 8),
+                  ],
                   ValueListenableBuilder<int>(
                     valueListenable: Store.coins,
                     builder: (_, c, _) => PixelButton(
@@ -608,6 +628,7 @@ class _FacesPageState extends State<FacesPage> {
                         ? () {
                             _buzz();
                             Store.pickFace(i);
+                            _api.update(face: i).then((_) {}, onError: (_) {});
                           }
                         : null,
                     child: AnimatedContainer(
@@ -684,7 +705,8 @@ class _BurstPainter extends CustomPainter {
 // ---------------------------------------------------------------- chest
 
 class ChestDialog extends StatefulWidget {
-  const ChestDialog({super.key});
+  final Api? api;
+  const ChestDialog({super.key, this.api});
   @override
   State<ChestDialog> createState() => _ChestDialogState();
 }
@@ -693,12 +715,43 @@ class _ChestDialogState extends State<ChestDialog> {
   static final _closed = Sprite(16, 16, [chestArt.frames[0]]);
   static final _open = Sprite(16, 16, [chestArt.frames[1]]);
   int? _won;
+  String? _msg;
+  bool _busy = false;
+  Api get _api => widget.api ?? Api.i;
 
-  void _claim() {
-    if (_won != null || !Store.canClaim) return;
-    if (Store.haptics) HapticFeedback.mediumImpact();
-    Sfx.play('chest');
-    setState(() => _won = Store.claim());
+  Future<void> _claim() async {
+    if (_won != null || _busy || !Store.canClaim) return;
+    setState(() {
+      _busy = true;
+      _msg = null;
+    });
+    try {
+      final r = await _api.claimChest();
+      if (!mounted) return;
+      if (Store.haptics) HapticFeedback.mediumImpact();
+      Sfx.play('chest');
+      Sfx.play('chest');
+      setState(() {
+        _busy = false;
+        _won = r.won;
+      });
+    } catch (e) {
+      final claimed = e is ApiError && e.code == 'already_claimed';
+      if (claimed) {
+        try {
+          await _api.me(); // pick up today's claim made elsewhere
+        } catch (_) {}
+      }
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _msg = claimed
+            ? null
+            : e is ApiError && e.status >= 400 && e.status < 500 && e.status != 408
+                ? "Couldn't open the chest. Try again."
+                : 'Connect to the internet to open the chest';
+      });
+    }
   }
 
   @override
@@ -732,7 +785,8 @@ class _ChestDialogState extends State<ChestDialog> {
                 builder: (_, v, _) => Text('+${v.round()}', style: pixelText(36, C.orange)),
               )
             else
-              Text(can ? 'TAP TO OPEN' : 'COME BACK TOMORROW', style: pixelText(13, C.ink, false)),
+              Text(_msg ?? (can ? 'TAP TO OPEN' : 'COME BACK TOMORROW'),
+                  style: pixelText(13, C.ink, false), textAlign: TextAlign.center),
             const SizedBox(height: 16),
             // 7-day streak pips
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [

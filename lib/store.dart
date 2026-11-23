@@ -59,35 +59,23 @@ class Store {
     return true;
   }
 
-  // faces 0..35; face 0 is free
-  static Set<int> get unlocked =>
-      {0, ...(_p.getStringList('faces') ?? []).map(int.parse)};
-  static void unlock(int i) =>
-      _p.setStringList('faces', {...unlocked, i}.map((e) => '$e').toList());
+  // faces 0..35; face 0 is free. Owned faces come from the server profile.
+  static Set<int> get unlocked => {0, ...?profile?.faces};
   static void pickFace(int i) {
     face.value = i;
     _p.setInt('face', i);
   }
 
-  // daily chest
-  static String _day(DateTime d) => '${d.year}-${d.month}-${d.day}';
-  static bool get canClaim => _p.getString('claimDay') != _day(DateTime.now());
+  // daily chest, from profile.chest; days are IST like the server
+  static String _day(DateTime d) =>
+      d.toUtc().add(const Duration(hours: 5, minutes: 30)).toIso8601String().substring(0, 10);
+  static bool get canClaim => profile?.chestDay != _day(DateTime.now());
   static int get streak {
-    final last = _p.getString('claimDay');
-    final yest = _day(DateTime.now().subtract(const Duration(days: 1)));
-    if (last == _day(DateTime.now()) || last == yest) return _p.getInt('streak') ?? 0;
-    return 0;
-  }
-
-  static int get chestValue => 20 + 10 * (streak % 7);
-
-  /// Claims today's chest, returns coins won.
-  static int claim() {
-    final v = chestValue;
-    _p.setInt('streak', streak + 1);
-    _p.setString('claimDay', _day(DateTime.now()));
-    addCoins(v);
-    return v;
+    final p = profile;
+    if (p == null) return 0;
+    final now = DateTime.now();
+    final ok = p.chestDay == _day(now) || p.chestDay == _day(now.subtract(const Duration(days: 1)));
+    return ok ? p.chestStreak : 0;
   }
 
   // account: token, profile, question cache, offline run queue

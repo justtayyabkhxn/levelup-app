@@ -164,4 +164,67 @@ void main() {
   test('coinsFor', () {
     expect(coinsFor(8, 10, false), 13);
   });
+
+  test('claimChest posts, updates coins and profile.chest; 409 is already_claimed', () async {
+    Store.token = 'tok';
+    Store.profile = Profile.fromJson(student(4));
+    String? path;
+    final api = Api(client: MockClient((r) async {
+      path = '${r.method} ${r.url.path}';
+      return http.Response(
+          jsonEncode({'won': 30, 'coins': 130, 'chest': {'day': '2026-11-23', 'streak': 2}}), 200);
+    }));
+    final r = await api.claimChest();
+    expect(path, 'POST /api/v1/me/chest');
+    expect([r.won, r.coins, r.streak], [30, 130, 2]);
+    expect(Store.coins.value, 130);
+    expect(Store.profile!.chestDay, '2026-11-23');
+    expect(Store.profile!.chestStreak, 2);
+    final dup = Api(
+        client: MockClient((_) async => http.Response(jsonEncode({'error': 'already_claimed'}), 409)));
+    await expectLater(dup.claimChest(), throwsA(isA<ApiError>().having((e) => e.code, 'code', 'already_claimed')));
+    await expectLater(down().claimChest(), throwsA(isA<http.ClientException>()));
+  });
+
+  test('buyFace posts the face and takes coins/faces from the response', () async {
+    Store.token = 'tok';
+    Object? body;
+    final api = Api(client: MockClient((r) async {
+      body = jsonDecode(r.body);
+      return http.Response(
+          jsonEncode({'student': {...student(4), 'coins': 10, 'faces': [0, 7]}}), 200);
+    }));
+    final p = await api.buyFace(7);
+    expect(body, {'face': 7});
+    expect(p.faces, [0, 7]);
+    expect(Store.coins.value, 10);
+    expect(Store.unlocked, {0, 7});
+    final poor = Api(
+        client: MockClient((_) async => http.Response(jsonEncode({'error': 'not_enough_coins'}), 402)));
+    await expectLater(poor.buyFace(8), throwsA(isA<ApiError>().having((e) => e.status, 'status', 402)));
+  });
+
+  test('chest day/streak: canClaim and streak come from profile.chest (IST days)', () {
+    final now = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
+    String d(int back) => now.subtract(Duration(days: back)).toIso8601String().substring(0, 10);
+    Map st(String day, int n) => {...student(4), 'chest': {'day': day, 'streak': n}};
+    Store.profile = Profile.fromJson(st('', 0));
+    expect([Store.canClaim, Store.streak], [true, 0]);
+    Store.profile = Profile.fromJson(st(d(0), 3));
+    expect([Store.canClaim, Store.streak], [false, 3]);
+    Store.profile = Profile.fromJson(st(d(1), 3));
+    expect([Store.canClaim, Store.streak], [true, 3]);
+    Store.profile = Profile.fromJson(st(d(2), 3));
+    expect([Store.canClaim, Store.streak], [true, 0]);
+  });
+
+  test('409 email_in_use carries the holder name', () async {
+    final api = Api(
+        client: MockClient((_) async =>
+            http.Response(jsonEncode({'error': 'email_in_use', 'holder': 'Aarav'}), 409)));
+    await expectLater(api.sendCode('a@b.com', 'verify'),
+        throwsA(isA<ApiError>().having((e) => e.holder, 'holder', 'Aarav')));
+    expect(takenEmailCopy('Aarav'), "This email is used by Aarav's account.");
+    expect(takenEmailCopy(null), 'This email already has a LevelUp account');
+  });
 }

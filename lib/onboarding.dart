@@ -405,7 +405,7 @@ class _CreateStepState extends State<_CreateStep> {
     final text = switch (_s) {
       _S.busy => 'One moment...',
       _S.offline => 'Oops, no internet! Connect once to set up, then you can play offline.',
-      _S.failed when emailTaken => 'This email already has a LevelUp account.',
+      _S.failed when emailTaken => takenEmailCopy(_err?.holder),
       _S.failed => "Hmm, that didn't work. Let's check your answers.",
       _S.done => "Awesome, ${widget.name}! Let's level up!",
     };
