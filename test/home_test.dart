@@ -104,6 +104,35 @@ void main() {
     expect(api.calls, ['send:verify', 'verify:verify', 'send:login', 'verify:login']);
     expect(find.text('Welcome back!'), findsOneWidget);
   });
+
+  Future<void> sendFromEmailStep(WidgetTester t, FakeApi api) async {
+    await boot(t, SaveProgress(api: api));
+    await t.enterText(find.byType(TextField), 'a@b.com');
+    await t.tap(find.byKey(const ValueKey('consent')));
+    await t.pump();
+    await t.tap(find.text('SEND CODE'));
+    await t.pump();
+  }
+
+  testWidgets('409 already on sendCode offers LOG IN INSTEAD on the email step', (t) async {
+    final api = FakeApi(prof(), fail: {'send:verify': const ApiError(409, 'email_in_use')});
+    await sendFromEmailStep(t, api);
+    expect(find.text('This email already has a LevelUp account'), findsOneWidget);
+    await t.tap(find.text('LOG IN INSTEAD'));
+    await t.pump();
+    expect(find.text('VERIFY'), findsOneWidget); // moved on to the code step
+    await t.enterText(find.byType(TextField), '654321');
+    await t.pump();
+    await t.tap(find.text('VERIFY'));
+    await t.pump();
+    expect(api.calls, ['send:verify', 'send:login', 'verify:login']);
+    expect(find.text('Welcome back!'), findsOneWidget);
+  });
+
+  testWidgets('503 mail_unavailable shows the friendly copy', (t) async {
+    await sendFromEmailStep(t, FakeApi(prof(), fail: {'send:verify': const ApiError(503, 'mail_unavailable')}));
+    expect(find.text("Saving progress isn't available yet — please try later."), findsOneWidget);
+  });
 }
 
 class _Api401 extends FakeApi {

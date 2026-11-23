@@ -47,6 +47,8 @@ class _SaveProgressState extends State<SaveProgress> {
           return 'No LevelUp account with this email. Check the spelling.';
         case 'bad_email':
           return 'That email looks a bit off.';
+        case 'mail_unavailable':
+          return "Saving progress isn't available yet — please try later.";
         case 'bad_code' || 'code_expired' || 'too_many_attempts':
           return "That code didn't work. Check it, or ask for a new one.";
         case 'unauthorized':
@@ -188,7 +190,11 @@ class _SaveProgressState extends State<SaveProgress> {
       ],
       _error(),
       const SizedBox(height: 24),
-      PixelButton('SEND CODE', onTap: ok && !_busy ? _send : null),
+      Wrap(spacing: 12, runSpacing: 8, alignment: WrapAlignment.center, children: [
+        PixelButton('SEND CODE', onTap: ok && !_busy ? _send : null),
+        // The server already answers 409 email_in_use at /auth/code.
+        if (_taken) PixelButton('LOG IN INSTEAD', color: C.blue, onTap: _busy ? null : _logInInstead),
+      ]),
     ]);
   }
 
