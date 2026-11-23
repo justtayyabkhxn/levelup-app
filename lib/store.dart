@@ -1,5 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'api.dart';
+import 'learn/question.dart';
 
 /// Everything saved on the phone: coins, best scores, faces, daily streak.
 class Store {
@@ -73,5 +78,52 @@ class Store {
     _p.setString('claimDay', _day(DateTime.now()));
     addCoins(v);
     return v;
+  }
+
+  // account: token, profile, question cache, offline run queue
+  static String? get token => _p.getString('token');
+  static set token(String? v) =>
+      v == null ? _p.remove('token') : _p.setString('token', v);
+
+  static Profile? get profile {
+    final s = _p.getString('profile');
+    if (s == null) return null;
+    try {
+      return Profile.fromJson(jsonDecode(s) as Map);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static set profile(Profile? v) =>
+      v == null ? _p.remove('profile') : _p.setString('profile', jsonEncode(v.toJson()));
+
+  static Future<void> signOut() async {
+    await _p.remove('token');
+    await _p.remove('profile');
+  }
+
+  static void cacheQuestions(String game, int grade, List<Question> qs) =>
+      _p.setString('q_${game}_$grade', jsonEncode(qs.map((q) => q.toJson()).toList()));
+
+  static List<Question>? cachedQuestions(String game, int grade) {
+    final s = _p.getString('q_${game}_$grade');
+    if (s == null) return null;
+    try {
+      return (jsonDecode(s) as List).map((e) => Question.fromJson(e as Map)).toList();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static void queueRun(Map run) =>
+      _p.setStringList('runQueue', [...?_p.getStringList('runQueue'), jsonEncode(run)]);
+
+  static List<Map<String, dynamic>> takeQueue() {
+    final q = (_p.getStringList('runQueue') ?? [])
+        .map((e) => Map<String, dynamic>.from(jsonDecode(e) as Map))
+        .toList();
+    _p.remove('runQueue');
+    return q;
   }
 }

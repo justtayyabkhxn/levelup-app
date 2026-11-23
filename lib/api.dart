@@ -1,0 +1,240 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:http/http.dart' as http;
+
+import 'learn/question.dart';
+import 'store.dart';
+
+class ApiError implements Exception {
+  final int status;
+  final String code;
+  const ApiError(this.status, this.code);
+  @override
+  String toString() => 'ApiError($status, $code)';
+}
+
+int _count(Object? s) =>
+    s is Map ? (s['count'] as num?)?.toInt() ?? 0 : (s as num?)?.toInt() ?? 0;
+
+class Profile {
+  final String id, name;
+  final int grade, coins, face, streak;
+  final bool emailVerified;
+  final String? email;
+  final List<int> faces;
+  final Map<String, int> bests;
+  const Profile({
+    required this.id,
+    required this.name,
+    required this.grade,
+    required this.coins,
+    required this.face,
+    required this.emailVerified,
+    required this.faces,
+    required this.streak,
+    required this.bests,
+    this.email,
+  });
+
+  factory Profile.fromJson(Map j) => Profile(
+        id: '${j['id']}',
+        name: '${j['name']}',
+        grade: (j['grade'] as num).toInt(),
+        coins: (j['coins'] as num?)?.toInt() ?? 0,
+        face: (j['face'] as num?)?.toInt() ?? 0,
+        emailVerified: j['emailVerified'] == true,
+        email: j['email'] as String?,
+        faces: ((j['faces'] as List?) ?? []).map((e) => (e as num).toInt()).toList(),
+        streak: _count(j['streak']),
+        bests: ((j['bests'] as Map?) ?? {})
+            .map((k, v) => MapEntry('$k', (v as num).toInt())),
+      );
+
+  /// Local persistence; fromJson reads it back (streak as a plain int).
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'grade': grade,
+        'coins': coins,
+        'face': face,
+        'emailVerified': emailVerified,
+        'email': ?email,
+        'faces': faces,
+        'streak': streak,
+        'bests': bests,
+      };
+}
+
+String _uuid() {
+  final r = Random.secure();
+  final b = List<int>.generate(16, (_) => r.nextInt(256));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  final h = b.map((e) => e.toRadixString(16).padLeft(2, '0')).join();
+  return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-'
+      '${h.substring(16, 20)}-${h.substring(20)}';
+}
+
+class RunSubmit {
+  final String runId, game;
+  final int score, correct, total, durationMs;
+  final List<Map<String, dynamic>> answers; // {q, topic, ok}
+  RunSubmit({
+    String? runId,
+    required this.game,
+    required this.score,
+    required this.correct,
+    required this.total,
+    required this.durationMs,
+    this.answers = const [],
+  }) : runId = runId ?? _uuid();
+
+  Map<String, dynamic> toJson() => {
+        'runId': runId,
+        'game': game,
+        'score': score,
+        'correct': correct,
+        'total': total,
+        'durationMs': durationMs,
+        'answers': answers,
+      };
+}
+
+class RunResult {
+  final int coinsEarned, coins, best, streak;
+  final bool newBest;
+  const RunResult(this.coinsEarned, this.coins, this.best, this.newBest, this.streak);
+
+  factory RunResult.fromJson(Map j) => RunResult(
+        (j['coinsEarned'] as num).toInt(),
+        (j['coins'] as num).toInt(),
+        (j['best'] as num).toInt(),
+        j['newBest'] == true,
+        _count(j['streak']),
+      );
+}
+
+/// Same formula as the server.
+int coinsFor(int correct, int total, bool newBest) =>
+    correct + (total > 0 && correct / total >= 0.8 ? 5 : 0) + (newBest ? 5 : 0);
+
+class Api {
+  Api({
+    http.Client? client,
+    this.base = const String.fromEnvironment('API_BASE',
+        defaultValue: 'https://levelup.findmytutorindia.com'),
+  }) : _c = client ?? http.Client();
+
+  static late Api i;
+  final http.Client _c;
+  final String base;
+
+  /// Throws ApiError for HTTP errors; network failures propagate as-is.
+  Future<Map> _send(String method, String path, [Map? body]) async {
+    final req = http.Request(method, Uri.parse('$base/api/v1$path'));
+    req.headers['content-type'] = 'application/json';
+    final t = Store.token;
+    if (t != null) req.headers['authorization'] = 'Bearer $t';
+    if (body != null) req.body = jsonEncode(body);
+    final res = await http.Response.fromStream(
+        await _c.send(req).timeout(const Duration(seconds: 15)));
+    Map j = {};
+    try {
+      j = jsonDecode(utf8.decode(res.bodyBytes)) as Map;
+    } catch (_) {}
+    if (res.statusCode == 401) {
+      await Store.signOut();
+      throw const ApiError(401, 'unauthorized');
+    }
+    if (res.statusCode >= 400) {
+      throw ApiError(res.statusCode, '${j['error'] ?? 'error'}');
+    }
+    return j;
+  }
+
+  Profile _profile(Map j) =>
+      Store.profile = Profile.fromJson(j['student'] as Map);
+
+  Future<Profile> createStudent(String name, int grade,
+      {String? email, bool consent = false}) async {
+    final j = await _send('POST', '/students', {
+      'name': name,
+      'grade': grade,
+      'email': ?email,
+      'consent': consent,
+    });
+    Store.token = j['token'] as String;
+    return _profile(j);
+  }
+
+  Future<Profile> me() async => _profile(await _send('GET', '/me'));
+
+  Future<Profile> update({String? name, int? grade, int? face}) async =>
+      _profile(await _send('PATCH', '/me', {
+        'name': ?name,
+        'grade': ?grade,
+        'face': ?face,
+      }));
+
+  Future<List<Question>> questions(String game) async {
+    final grade = Store.profile?.grade ?? 0;
+    try {
+      final j = await _send('GET', '/questions?game=$game&n=20');
+      final list = (j['questions'] as List).map((e) => Question.fromJson(e)).toList();
+      Store.cacheQuestions(game, grade, list);
+      return list;
+    } on ApiError {
+      rethrow;
+    } catch (_) {
+      final c = Store.cachedQuestions(game, grade);
+      if (c == null || c.isEmpty) throw const ApiError(0, 'offline');
+      return c;
+    }
+  }
+
+  Future<RunResult> submitRun(RunSubmit run) async {
+    try {
+      return RunResult.fromJson(await _send('POST', '/runs', run.toJson()));
+    } on ApiError {
+      rethrow;
+    } catch (_) {
+      Store.queueRun(run.toJson());
+      final best = Store.best(run.game);
+      final nb = run.score > best;
+      final earned = coinsFor(run.correct, run.total, nb);
+      return RunResult(earned, Store.coins.value + earned, nb ? run.score : best, nb,
+          Store.profile?.streak ?? 0);
+    }
+  }
+
+  /// Posts queued runs (same runId, so the server dedupes). Network/5xx
+  /// failures put the rest back; other 4xx drops the bad run.
+  Future<void> flushQueue() async {
+    final q = Store.takeQueue();
+    for (var k = 0; k < q.length; k++) {
+      try {
+        await _send('POST', '/runs', q[k]);
+      } on ApiError catch (e) {
+        if (e.status == 401) return; // signed out; token is gone
+        if (e.status >= 500) {
+          q.sublist(k).forEach(Store.queueRun);
+          return;
+        }
+      } catch (_) {
+        q.sublist(k).forEach(Store.queueRun);
+        return;
+      }
+    }
+  }
+
+  Future<void> sendCode(String email, String purpose) =>
+      _send('POST', '/auth/code', {'email': email, 'purpose': purpose});
+
+  Future<Profile> verify(String email, String code, String purpose) async {
+    final j = await _send(
+        'POST', '/auth/verify', {'email': email, 'code': code, 'purpose': purpose});
+    if (j['token'] != null) Store.token = j['token'] as String;
+    return _profile(j);
+  }
+}
