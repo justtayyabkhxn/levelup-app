@@ -4,40 +4,31 @@ import 'package:flutter/material.dart';
 
 import '../kit.dart';
 import '../pixel.dart';
-
-final sumsIcon = Sprite.art([
-  [
-    '................', '..oo............', '..oo.....oooooo.', 'oooooo..........',
-    'oooooo..........', '..oo.....oooooo.', '..oo............', '................',
-    '............bb..', '...........bb...', '....bb....bb....', '.....bb..bb.....',
-    '......bbbb......', '.......bb.......', '................', '................',
-  ],
-  [
-    '................', '..oo............', '..oo.....oooooo.', 'oooooo..........',
-    'oooooo..........', '..oo.....oooooo.', '..oo............', '................',
-    '................', '.....ww..ww.....', '......wwww......', '.......ww.......',
-    '......wwww......', '.....ww..ww.....', '................', '................',
-  ],
-]);
+import 'question.dart';
+import 'ui.dart';
 
 final _check = Sprite.rows(
     ['........w', '.......ww', '......ww.', 'w....ww..', 'ww..ww...', '.wwww....', '..ww.....']);
 final _cross = Sprite.rows(['ww...ww', 'www.www', '.wwwww.', '..www..', '.wwwww.', 'www.www', 'ww...ww']);
 
-/// Is the equation right or wrong? Answer before the bar runs out.
-class SumsGame extends GameWidget {
-  const SumsGame(super.ctl, {super.key});
+/// Is the statement right or wrong? Answer before the bar runs out.
+/// The Sums mechanic, driven by true/false questions.
+class SprintGame extends GameWidget {
+  final List<Question> questions;
+  const SprintGame(super.ctl, this.questions, {super.key});
   @override
-  State<SumsGame> createState() => _SumsState();
+  State<SprintGame> createState() => _SprintState();
 }
 
-class _SumsState extends LoopState<SumsGame> {
+class _SprintState extends LoopState<SprintGame> {
   static const cols = 48, cardY = 18.0, cardH = 13.0, cardW = 40.0;
-  double rows = 0, by = 50, limit = 4, left = 4, bar = 1, react = 0;
-  int q = 0, streak = 0, real = 0;
+  double rows = 0, by = 50, limit = 6, left = 6, bar = 1, react = 0;
+  int q = 0;
   int verdict = 0; // 1 right, -1 wrong
-  bool truth = true, leaving = false;
-  String eq = '';
+  bool leaving = false;
+  late final int n = runLength(widget.questions);
+  Question get cur => widget.questions[q];
+  bool get truth => cur.answer == 'true';
   final card = Spring(56, k: 260, d: 22); // card x offset: slides with a soft overshoot
   final press = [Spring(0, k: 500, d: 30), Spring(0, k: 500, d: 30)];
   final squash = Spring(1, k: 520, d: 20);
@@ -50,40 +41,7 @@ class _SumsState extends LoopState<SumsGame> {
   }
 
   void newQuestion() {
-    if (q == 5) ctl.hint('BIGGER NUMBERS');
-    if (q == 12) ctl.hint('NOW WITH MINUS');
-    if (q == 20) ctl.hint('NOW WITH TIMES');
-    final kind = q < 12 ? 0 : q < 20 ? rng.nextInt(2) : rng.nextInt(3);
-    int a, b;
-    String op;
-    if (kind == 0) {
-      final hi = q < 5 ? 9 : q < 12 ? 20 : 50;
-      a = 1 + rng.nextInt(hi);
-      b = 1 + rng.nextInt(hi);
-      real = a + b;
-      op = '+';
-    } else if (kind == 1) {
-      a = 5 + rng.nextInt(q < 25 ? 30 : 60);
-      b = 1 + rng.nextInt(a);
-      real = a - b;
-      op = '-';
-    } else {
-      final hi = q < 30 ? 9 : 12;
-      a = 2 + rng.nextInt(hi - 1);
-      b = 2 + rng.nextInt(hi - 1);
-      real = a * b;
-      op = 'x';
-    }
-    truth = rng.nextBool();
-    var shown = real;
-    if (!truth) {
-      final offs = kind == 2 ? [a, -a, b, -b, 1, -1] : [1, -1, 2, -2, 10, -10];
-      while (shown < 0 || shown == real) {
-        shown = real + offs[rng.nextInt(offs.length)];
-      }
-    }
-    eq = '$a $op $b = $shown';
-    limit = max(1.6, 4.4 - q * .09);
+    limit = 6 - 3.5 * min(q, 20) / 20; // 6s down to 2.5s
     left = limit;
     verdict = 0;
     leaving = false;
@@ -103,7 +61,7 @@ class _SumsState extends LoopState<SumsGame> {
     bar = approach(bar, left / limit, 14, dt);
     if (leaving) {
       if (card.x < -cols) {
-        q++;
+        if (++q >= n) return ctl.end();
         newQuestion();
       }
       return;
@@ -111,30 +69,24 @@ class _SumsState extends LoopState<SumsGame> {
     if (card.x < 8) left -= dt; // clock starts once the card is readable
     if (left <= 0) {
       left = 0;
-      verdict = -1;
-      ctl.end();
+      miss();
     }
+  }
+
+  void miss() {
+    verdict = -1;
+    react = 1;
+    ctl.answer(cur, false, at: const Offset(24, cardY + cardH + 8));
+    ctl.end(delayMs: 1400); // leave the answer + explanation on screen
   }
 
   void answer(bool said) {
     if (ctl.over || leaving || rows == 0) return;
     press[said ? 0 : 1].x = 1;
-    if (said != truth) {
-      verdict = -1;
-      react = 1;
-      ctl.hit();
-      ctl.end();
-      return;
-    }
-    streak++;
-    var pts = 1;
+    if (said != truth) return miss();
     const at = Offset(24, cardY + cardH / 2);
-    if (streak % 5 == 0) {
-      pts += streak ~/ 5;
-      ctl.popText(at - const Offset(0, 6), 'STREAK $streak', C.blue);
-    }
-    ctl.add(pts, at: at, color: streak >= 5 ? C.blue : C.orange);
-    ctl.bump();
+    ctl.answer(cur, true, at: at);
+    if (ctl.streak % 3 == 0) ctl.popText(at - const Offset(0, 6), 'STREAK ${ctl.streak}', C.blue);
     squash.x = 1.3;
     react = .5;
     verdict = 1;
@@ -173,18 +125,20 @@ class _SumsState extends LoopState<SumsGame> {
                       : ctl.player;
           final sq = squash.x;
           p.spriteFoot(mascot, 24, 12, scale: 6 / 9, sx: 1 / sq, sy: sq);
-          if (streak >= 2) p.text('STREAK $streak', 24, 13.5, size: 1.5, color: C.blue, center: true);
+          if (ctl.streak >= 2) {
+            p.text('STREAK ${ctl.streak}', 24, 13.5, size: 1.5, color: C.blue, center: true);
+          }
 
-          // equation card
+          // prompt card
           final cx = 4 + card.x;
-          final (bg, fg) = switch (verdict) { 1 => (C.blue, C.white), -1 => (C.orange, C.ink), _ => (C.white, C.ink) };
+          final (bg, fg) =
+              switch (verdict) { 1 => (C.blue, C.white), -1 => (C.orange, C.ink), _ => (C.white, C.ink) };
           p.rect(cx + .6, cardY + .6, cardW, cardH, verdict == 1 ? C.white : C.orange);
           p.rect(cx, cardY, cardW, cardH, bg);
-          final size = min(4.5, 34 / (eq.length * .8));
-          p.text(eq, cx + cardW / 2, cardY + cardH / 2 - size * .6, size: size, color: fg, center: true);
-          if (ctl.over) {
-            p.text(truth ? 'IT WAS RIGHT' : 'IT WAS WRONG: $real', 24, cardY + cardH + 2,
-                size: 1.6, color: C.orange, center: true);
+          fitText(p, cur.prompt, cx + 1.5, cardY + .8, cardW - 3, cardH - 1.6,
+              maxSize: cur.prompt.length < 16 ? 4.5 : 3, color: fg);
+          if (ctl.over && verdict == -1) {
+            missNote(p, cur, cardY + cardH + 1.5, by - cardY - cardH - 3);
           }
 
           // RIGHT / WRONG buttons

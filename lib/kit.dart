@@ -10,6 +10,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import 'api.dart';
+import 'learn/question.dart';
 import 'pixel.dart';
 import 'sound.dart';
 import 'store.dart';
@@ -24,8 +26,12 @@ class GameInfo {
 
   /// How to play, shown on the start card: (label, text), e.g. ('TAP', 'drop the block').
   final List<(String, String)> rules;
+
+  /// Question-based game: the run is submitted to the server (coins come from it).
+  final bool learn;
+  final String subject;
   const GameInfo(this.id, this.name, this.hint, this.icon, this.make,
-      {this.coinDiv = 5, this.rules = const []});
+      {this.coinDiv = 5, this.rules = const [], this.learn = false, this.subject = ''});
 }
 
 abstract class GameWidget extends StatefulWidget {
@@ -71,6 +77,27 @@ class GameCtl extends ChangeNotifier {
 
   int _chain = 0, _lastAdd = 0;
 
+  /// Learning runs: every answer, in order ({q, topic, ok}), plus counts and the current streak.
+  final answers = <Map<String, dynamic>>[];
+  int correct = 0, total = 0, streak = 0;
+
+  /// Records an answer. Right: +1 point plus 1 more per 3 in a row. Wrong: hit + the
+  /// right answer pops up at [at] (cells).
+  void answer(Question q, bool ok, {Offset at = const Offset(24, 20)}) {
+    total++;
+    answers.add({'q': q.id, 'topic': q.topic, 'ok': ok});
+    if (ok) {
+      correct++;
+      streak++;
+      add(1 + streak ~/ 3, at: at);
+      bump();
+    } else {
+      streak = 0;
+      hit();
+      popText(at, q.answer, C.orange);
+    }
+  }
+
   void add(int n, {Offset? at, Color color = C.orange}) {
     if (over) return;
     score += n;
@@ -93,14 +120,14 @@ class GameCtl extends ChangeNotifier {
   }
 
   /// Ends the run (idempotent). Shake + heavy haptic included.
-  void end() {
+  void end({int delayMs = 650}) {
     if (over) return;
     over = true;
     shake(10);
     _buzz(HapticFeedback.mediumImpact);
     Sfx.play('hit');
     notifyListeners();
-    Future.delayed(const Duration(milliseconds: 650), () => _onOver?.call());
+    Future.delayed(Duration(milliseconds: delayMs), () => _onOver?.call());
   }
 
   /// Square pixel particles flying out from [at] (cells).
@@ -420,6 +447,7 @@ class _GameShellState extends State<GameShell> with SingleTickerProviderStateMix
   _Phase phase = _Phase.ready;
   bool newBest = false;
   int earned = 0;
+  DateTime _startedAt = DateTime.now();
 
   @override
   void initState() {
@@ -459,6 +487,10 @@ class _GameShellState extends State<GameShell> with SingleTickerProviderStateMix
 
   void _gameOver() {
     if (!mounted) return;
+    if (widget.info.learn) {
+      _learnOver();
+      return;
+    }
     final id = widget.info.id;
     newBest = ctl.score > 0 && Store.record(id, ctl.score);
     if (!newBest && ctl.score == 0) Store.record(id, 0);
@@ -469,9 +501,38 @@ class _GameShellState extends State<GameShell> with SingleTickerProviderStateMix
     setState(() => phase = _Phase.over);
   }
 
+  /// Shows the card at once with the local coin estimate, then swaps in the
+  /// server's number (submitRun queues the run when offline).
+  Future<void> _learnOver() async {
+    final id = widget.info.id, c = ctl;
+    newBest = c.score > 0 && c.score > Store.best(id);
+    earned = c.total == 0 ? 0 : coinsFor(c.correct, c.total, newBest);
+    Sfx.play(newBest ? 'best' : 'over');
+    setState(() => phase = _Phase.over);
+    if (c.total == 0) return; // questions never loaded: nothing to submit
+    RunResult? res;
+    try {
+      res = await Api.i.submitRun(RunSubmit(
+          game: id,
+          score: c.score,
+          correct: c.correct,
+          total: c.total,
+          durationMs: DateTime.now().difference(_startedAt).inMilliseconds,
+          answers: c.answers));
+    } catch (_) {} // rejected run: keep the estimate
+    Store.record(id, c.score); // after submitRun, which compares against the old best
+    Store.addCoins(res?.coinsEarned ?? earned);
+    if (!mounted || c != ctl) return;
+    setState(() {
+      newBest = res?.newBest ?? newBest;
+      earned = res?.coinsEarned ?? earned;
+    });
+  }
+
   void _start() {
     Sfx.play('start');
     _buzz(HapticFeedback.lightImpact);
+    _startedAt = DateTime.now();
     setState(() {
       _newCtl();
       run++;
