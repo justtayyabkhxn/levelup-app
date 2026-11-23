@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'games.dart';
+import 'api.dart';
 import 'kit.dart';
+import 'onboarding.dart';
 import 'pixel.dart';
 import 'sound.dart';
 import 'store.dart';
@@ -13,6 +15,7 @@ import 'store.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Store.init();
+  Api.i = Api();
   await Sfx.init();
   Sfx.music('home');
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
@@ -24,11 +27,18 @@ Future<void> main() async {
   runApp(const App());
 }
 
-class App extends StatelessWidget {
+class App extends StatefulWidget {
   const App({super.key});
   @override
+  State<App> createState() => _AppState();
+}
+
+class _AppState extends State<App> {
+  bool _onboarded = Store.token != null;
+
+  @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'Pixel Arcade',
+        title: 'LevelUp',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           scaffoldBackgroundColor: C.ink,
@@ -37,7 +47,9 @@ class App extends StatelessWidget {
           highlightColor: Colors.transparent,
           colorScheme: const ColorScheme.dark(primary: C.orange, secondary: C.blue, surface: C.ink),
         ),
-        home: const Home(),
+        home: _onboarded
+            ? const Home()
+            : Onboarding(onDone: () => setState(() => _onboarded = true)),
       );
 }
 
