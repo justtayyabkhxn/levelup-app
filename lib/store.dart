@@ -119,11 +119,11 @@ class Store {
   static void queueRun(Map run) =>
       _p.setStringList('runQueue', [...?_p.getStringList('runQueue'), jsonEncode(run)]);
 
-  static List<Map<String, dynamic>> takeQueue() {
-    final q = (_p.getStringList('runQueue') ?? [])
-        .map((e) => Map<String, dynamic>.from(jsonDecode(e) as Map))
-        .toList();
-    _p.remove('runQueue');
-    return q;
-  }
+  static List<Map<String, dynamic>> peekQueue() => (_p.getStringList('runQueue') ?? [])
+      .map((e) => Map<String, dynamic>.from(jsonDecode(e) as Map))
+      .toList();
+
+  static void setQueue(List<Map> q) => q.isEmpty
+      ? _p.remove('runQueue')
+      : _p.setStringList('runQueue', q.map(jsonEncode).toList());
 }

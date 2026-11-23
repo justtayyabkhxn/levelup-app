@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'learn/question.dart';
@@ -193,12 +194,15 @@ class Api {
     }
   }
 
+  /// Worth keeping and retrying later: server hiccups, not a bad request.
+  static bool _retryable(ApiError e) =>
+      e.status == 401 || e.status == 408 || e.status == 429 || e.status >= 500;
+
   Future<RunResult> submitRun(RunSubmit run) async {
     try {
       return RunResult.fromJson(await _send('POST', '/runs', run.toJson()));
-    } on ApiError {
-      rethrow;
-    } catch (_) {
+    } catch (e) {
+      if (e is ApiError && !_retryable(e)) rethrow;
       Store.queueRun(run.toJson());
       final best = Store.best(run.game);
       final nb = run.score > best;
@@ -208,23 +212,23 @@ class Api {
     }
   }
 
-  /// Posts queued runs (same runId, so the server dedupes). Network/5xx
-  /// failures put the rest back; other 4xx drops the bad run.
+  /// Posts queued runs one by one (same runId, so the server dedupes) and
+  /// saves the queue after each, so a kill mid-flush loses nothing. Stops at
+  /// the first retryable failure (network, 401, 408, 429, 5xx); other 4xx runs
+  /// are dropped.
   Future<void> flushQueue() async {
-    final q = Store.takeQueue();
-    for (var k = 0; k < q.length; k++) {
+    final q = Store.peekQueue();
+    while (q.isNotEmpty) {
       try {
-        await _send('POST', '/runs', q[k]);
+        await _send('POST', '/runs', q.first);
       } on ApiError catch (e) {
-        if (e.status == 401) return; // signed out; token is gone
-        if (e.status >= 500) {
-          q.sublist(k).forEach(Store.queueRun);
-          return;
-        }
+        if (_retryable(e)) return;
+        debugPrint('dropping run ${q.first['runId']}: $e');
       } catch (_) {
-        q.sublist(k).forEach(Store.queueRun);
         return;
       }
+      q.removeAt(0);
+      Store.setQueue(q);
     }
   }
 

@@ -96,7 +96,69 @@ void main() {
     }));
     await api.flushQueue();
     expect(sent.single['runId'], r.runId);
-    expect(Store.takeQueue(), isEmpty);
+    expect(Store.peekQueue(), isEmpty);
+  });
+
+  Map ok() => {
+        'coinsEarned': 1, 'coins': 1, 'best': 1, 'newBest': false,
+        'streak': {'day': 'd', 'count': 1}
+      };
+
+  void queue3() {
+    for (final id in ['r1', 'r2', 'r3']) {
+      Store.queueRun(RunSubmit(runId: id, game: 'sums', score: 1, correct: 1, total: 1, durationMs: 1).toJson());
+    }
+  }
+
+  List ids() => Store.peekQueue().map((r) => r['runId']).toList();
+
+  Api statusFor(Map<String, int> codes, [List<List>? seen]) => Api(
+      client: MockClient((req) async {
+        final id = jsonDecode(req.body)['runId'];
+        seen?.add([id, ids()]); // queue as stored at the moment of the post
+        final c = codes[id] ?? 200;
+        return http.Response(jsonEncode(c == 200 ? ok() : {'error': 'x'}), c);
+      }));
+
+  test('flush: 500 on 2nd keeps runs 2 and 3 queued', () async {
+    queue3();
+    await statusFor({'r2': 500}).flushQueue();
+    expect(ids(), ['r2', 'r3']);
+  });
+
+  test('flush: 401 keeps remaining runs', () async {
+    queue3();
+    await statusFor({'r1': 401}).flushQueue();
+    expect(ids(), ['r1', 'r2', 'r3']);
+  });
+
+  test('flush: 400 run is dropped, later runs still post', () async {
+    queue3();
+    final seen = <List>[];
+    await statusFor({'r1': 400}, seen).flushQueue();
+    expect(seen.map((s) => s[0]), ['r1', 'r2', 'r3']);
+    expect(ids(), isEmpty);
+  });
+
+  test('flush saves queue after each run (kill mid-flush loses nothing)', () async {
+    queue3();
+    final seen = <List>[];
+    await statusFor({}, seen).flushQueue();
+    expect(seen[1][1], ['r2', 'r3']); // r1 already gone when r2 is posted
+    expect(seen[2][1], ['r3']);
+  });
+
+  test('submitRun on 503 queues and returns local result', () async {
+    final r = RunSubmit(game: 'sums', score: 9, correct: 8, total: 10, durationMs: 1);
+    final res = await statusFor({r.runId: 503}).submitRun(r);
+    expect(res.coinsEarned, 18);
+    expect(ids(), [r.runId]);
+  });
+
+  test('submitRun on 400 rethrows and does not queue', () async {
+    final r = RunSubmit(game: 'sums', score: 9, correct: 8, total: 10, durationMs: 1);
+    await expectLater(statusFor({r.runId: 400}).submitRun(r), throwsA(isA<ApiError>()));
+    expect(ids(), isEmpty);
   });
 
   test('coinsFor', () {
