@@ -75,6 +75,9 @@ class GameCtl extends ChangeNotifier {
   Color _flashColor = C.white;
   VoidCallback? _onOver;
 
+  /// Fires the moment the run ends (before the end delay); learning runs submit from here.
+  VoidCallback? _onEnd;
+
   int _chain = 0, _lastAdd = 0;
 
   /// Learning runs: every answer, in order ({q, topic, ok}), plus counts and the current streak.
@@ -83,7 +86,7 @@ class GameCtl extends ChangeNotifier {
 
   /// Records an answer. Right: +1 point plus 1 more per 3 in a row. Wrong: hit + the
   /// right answer pops up at [at] (cells).
-  void answer(Question q, bool ok, {Offset at = const Offset(24, 20)}) {
+  void answer(Question q, bool ok, {Offset at = const Offset(24, 20), bool pop = true}) {
     total++;
     answers.add({'q': q.id, 'topic': q.topic, 'ok': ok});
     if (ok) {
@@ -94,7 +97,7 @@ class GameCtl extends ChangeNotifier {
     } else {
       streak = 0;
       hit();
-      popText(at, q.answer, C.orange);
+      if (pop) popText(at, q.answer, C.orange);
     }
   }
 
@@ -127,6 +130,7 @@ class GameCtl extends ChangeNotifier {
     _buzz(HapticFeedback.mediumImpact);
     Sfx.play('hit');
     notifyListeners();
+    _onEnd?.call();
     Future.delayed(Duration(milliseconds: delayMs), () => _onOver?.call());
   }
 
@@ -460,9 +464,11 @@ class _GameShellState extends State<GameShell> with SingleTickerProviderStateMix
   final _fxTick = ValueNotifier<int>(0); // repaints particles/shake without rebuilding
 
   void _newCtl() {
-    ctl = GameCtl(faceAt(Store.face.value),
+    final c = GameCtl(faceAt(Store.face.value),
         calm: WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations)
       .._onOver = _gameOver;
+    if (widget.info.learn) c._onEnd = () => _submit(c);
+    ctl = c;
   }
 
   void _tickFx(Duration e) {
@@ -488,7 +494,8 @@ class _GameShellState extends State<GameShell> with SingleTickerProviderStateMix
   void _gameOver() {
     if (!mounted) return;
     if (widget.info.learn) {
-      _learnOver();
+      Sfx.play(newBest ? 'best' : 'over');
+      setState(() => phase = _Phase.over); // _submit already ran at end()
       return;
     }
     final id = widget.info.id;
@@ -501,14 +508,13 @@ class _GameShellState extends State<GameShell> with SingleTickerProviderStateMix
     setState(() => phase = _Phase.over);
   }
 
-  /// Shows the card at once with the local coin estimate, then swaps in the
-  /// server's number (submitRun queues the run when offline).
-  Future<void> _learnOver() async {
-    final id = widget.info.id, c = ctl;
+  /// Runs from [GameCtl.end] (once), so leaving during the end delay still
+  /// submits. Sets the local coin estimate now and swaps in the server's
+  /// number later (submitRun queues the run when offline).
+  Future<void> _submit(GameCtl c) async {
+    final id = widget.info.id;
     newBest = c.score > 0 && c.score > Store.best(id);
     earned = c.total == 0 ? 0 : coinsFor(c.correct, c.total, newBest);
-    Sfx.play(newBest ? 'best' : 'over');
-    setState(() => phase = _Phase.over);
     if (c.total == 0) return; // questions never loaded: nothing to submit
     RunResult? res;
     try {

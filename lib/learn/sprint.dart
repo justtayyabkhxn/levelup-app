@@ -28,7 +28,7 @@ class _SprintState extends LoopState<SprintGame> {
   bool leaving = false;
   late final int n = runLength(widget.questions);
   Question get cur => widget.questions[q];
-  bool get truth => cur.answer == 'true';
+  bool get truth => cur.answer.trim().toLowerCase() == 'true';
   final card = Spring(56, k: 260, d: 22); // card x offset: slides with a soft overshoot
   final press = [Spring(0, k: 500, d: 30), Spring(0, k: 500, d: 30)];
   final squash = Spring(1, k: 520, d: 20);
@@ -76,7 +76,7 @@ class _SprintState extends LoopState<SprintGame> {
   void miss() {
     verdict = -1;
     react = 1;
-    ctl.answer(cur, false, at: const Offset(24, cardY + cardH + 8));
+    ctl.answer(cur, false, at: const Offset(24, cardY + cardH + 8), pop: false); // missNote shows it
     ctl.end(delayMs: 1400); // leave the answer + explanation on screen
   }
 

@@ -23,7 +23,7 @@ class SpellState extends LoopState<SpellGame> {
   int q = 0, lives = 3;
   late final int n = runLength(widget.questions);
   Question get cur => widget.questions[q];
-  String get word => cur.answer.toLowerCase();
+  String get word => cur.answer.trim().toLowerCase();
 
   /// Letter tiles for this word (answer letters + 3 distractors, shuffled).
   List<String> tiles = [];
