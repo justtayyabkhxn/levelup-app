@@ -16,6 +16,7 @@ class FakeApi extends Api {
   final List<Question> qs;
   final Object? error;
   RunSubmit? run;
+  int submits = 0;
   FakeApi(this.qs, {this.error});
   @override
   Future<List<Question>> questions(String game) async {
@@ -26,6 +27,7 @@ class FakeApi extends Api {
   @override
   Future<RunResult> submitRun(RunSubmit r) async {
     run = r;
+    submits++;
     return const RunResult(7, 7, 2, true, 1);
   }
 }
@@ -148,6 +150,26 @@ void main() {
     expect(Store.coins.value, 7); // the server's coinsEarned
     await t.pump(const Duration(seconds: 2));
     await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('leaving during the end delay still submits exactly once', (t) async {
+    final api = FakeApi([tf(1, true), tf(2, true)]);
+    Api.i = api;
+    SharedPreferences.setMockInitialValues({});
+    await Store.init();
+    t.view.physicalSize = view;
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(home: GameShell(games.first)));
+    await t.tap(find.text('TAP TO START'));
+    await run(t, .5);
+    final r = t.getRect(find.byType(PixelStage));
+    await t.tapAt(r.bottomRight + const Offset(-30, -20)); // WRONG on a true item: run ends
+    await t.pump(const Duration(milliseconds: 100)); // still inside the 1.4s end delay
+    expect(api.submits, 1);
+    await t.pumpWidget(const SizedBox()); // kid leaves the screen
+    await t.pump(const Duration(seconds: 3));
+    expect(api.submits, 1);
   });
 
   testWidgets('offline with no cache: message, no score, nothing submitted', (t) async {

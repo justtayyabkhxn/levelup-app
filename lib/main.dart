@@ -35,22 +35,25 @@ class App extends StatefulWidget {
 }
 
 class _AppState extends State<App> {
-  bool _onboarded = Store.token != null;
-
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        title: 'LevelUp',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          scaffoldBackgroundColor: C.ink,
-          fontFamily: font,
-          splashFactory: NoSplash.splashFactory,
-          highlightColor: Colors.transparent,
-          colorScheme: const ColorScheme.dark(primary: C.orange, secondary: C.blue, surface: C.ink),
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+        valueListenable: Store.signedIn,
+        // The key resets the whole navigator, so a sign-out drops any open pages.
+        builder: (_, signedIn, _) => MaterialApp(
+          key: ValueKey(signedIn),
+          title: 'LevelUp',
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            scaffoldBackgroundColor: C.ink,
+            fontFamily: font,
+            splashFactory: NoSplash.splashFactory,
+            highlightColor: Colors.transparent,
+            colorScheme: const ColorScheme.dark(primary: C.orange, secondary: C.blue, surface: C.ink),
+          ),
+          home: signedIn
+              ? const Home()
+              : Onboarding(onDone: () => Store.signedIn.value = true),
         ),
-        home: _onboarded
-            ? const Home()
-            : Onboarding(onDone: () => setState(() => _onboarded = true)),
       );
 }
 

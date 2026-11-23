@@ -12,10 +12,14 @@ class Store {
   static final coins = ValueNotifier<int>(0);
   static final face = ValueNotifier<int>(0);
 
+  /// False after a 401 clears the token; App swaps back to onboarding.
+  static final signedIn = ValueNotifier<bool>(false);
+
   static Future<void> init() async {
     _p = await SharedPreferences.getInstance();
     coins.value = _p.getInt('coins') ?? 0;
     face.value = _p.getInt('face') ?? 0;
+    signedIn.value = _p.getString('token') != null;
   }
 
   /// Central haptics switch; every buzz in the app checks this.
@@ -107,6 +111,7 @@ class Store {
   static Future<void> signOut() async {
     await _p.remove('token');
     await _p.remove('profile');
+    signedIn.value = false; // the offline run queue is kept on purpose
   }
 
   static void cacheQuestions(String game, int grade, List<Question> qs) =>

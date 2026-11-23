@@ -45,6 +45,7 @@ Future<void> boot(WidgetTester t, Widget home) async {
 }
 
 void main() {
+  signedInTest();
   testWidgets('unverified profile shows the banner, sections and header', (t) async {
     await boot(t, Home(api: FakeApi(prof())));
     expect(find.text('Hi, Aarav!'), findsOneWidget);
@@ -102,5 +103,30 @@ void main() {
     await t.pump();
     expect(api.calls, ['send:verify', 'verify:verify', 'send:login', 'verify:login']);
     expect(find.text('Welcome back!'), findsOneWidget);
+  });
+}
+
+class _Api401 extends FakeApi {
+  _Api401() : super(prof());
+  @override
+  Future<Profile> me() async {
+    await Store.signOut();
+    throw const ApiError(401, 'unauthorized');
+  }
+}
+
+void signedInTest() {
+  testWidgets('a 401 on launch clears the session and shows onboarding, queue kept', (t) async {
+    SharedPreferences.setMockInitialValues({'token': 'old'});
+    await Store.init();
+    Store.queueRun({'runId': 'r1'});
+    Api.i = _Api401();
+    await t.pumpWidget(const App());
+    await t.pump(const Duration(seconds: 3));
+    expect(Store.signedIn.value, false);
+    expect(Store.token, isNull);
+    expect(find.byType(Home), findsNothing);
+    expect(find.textContaining("I'm Pixi"), findsOneWidget);
+    expect(Store.peekQueue(), hasLength(1));
   });
 }
