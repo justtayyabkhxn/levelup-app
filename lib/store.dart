@@ -38,6 +38,12 @@ class Store {
     return true;
   }
 
+  /// Server is the source of truth: overwrite the local balance.
+  static void setCoins(int n) {
+    coins.value = n;
+    _p.setInt('coins', n);
+  }
+
   static void addCoins(int n) {
     coins.value += n;
     _p.setInt('coins', coins.value);

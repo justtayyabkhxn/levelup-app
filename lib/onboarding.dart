@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'pixel.dart';
+import 'save_progress.dart';
 import 'sound.dart';
 
 /// Same rule as the server: trimmed, 1-20 code points.
@@ -107,6 +108,17 @@ class _OnboardingState extends State<Onboarding> {
           ]),
           const SizedBox(height: 32),
           PixelButton("LET'S GO", onTap: _toName),
+          const SizedBox(height: 20),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _go(SaveProgress(login: true, api: widget.api, onDone: _finish)),
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Text('Already playing on another device? Log in',
+                  style: pixelText(12, Colors.white70, false).copyWith(decoration: TextDecoration.underline),
+                  textAlign: TextAlign.center),
+            ),
+          ),
         ]),
       );
 }

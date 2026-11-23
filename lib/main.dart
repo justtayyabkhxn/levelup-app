@@ -9,6 +9,7 @@ import 'api.dart';
 import 'kit.dart';
 import 'onboarding.dart';
 import 'pixel.dart';
+import 'save_progress.dart';
 import 'sound.dart';
 import 'store.dart';
 
@@ -60,14 +61,37 @@ void _buzz() {
 // ---------------------------------------------------------------- home
 
 class Home extends StatefulWidget {
-  const Home({super.key});
+  final Api? api;
+  const Home({super.key, this.api});
   @override
   State<Home> createState() => _HomeState();
 }
 
+const _subjects = [('maths', 'MATHS'), ('english', 'ENGLISH'), ('science', 'SCIENCE'), ('gk', 'GK')];
+
 class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
   late final _enter =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..forward();
+
+  Api get _api => widget.api ?? Api.i;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  /// Pulls the profile (coins, class, verified) and pushes queued runs; silent offline.
+  Future<void> _sync() async {
+    try {
+      Store.setCoins((await _api.me()).coins);
+      if (mounted) setState(() {});
+      final queued = Store.peekQueue().isNotEmpty;
+      await _api.flushQueue();
+      if (queued) Store.setCoins((await _api.me()).coins);
+    } catch (_) {}
+    if (mounted) setState(() {});
+  }
 
   @override
   void dispose() {
@@ -78,11 +102,53 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
   Future<void> _open(Widget page) async {
     _buzz();
     await Navigator.push(context, PixelRoute((_) => page));
-    if (mounted) setState(() {}); // refresh bests / chest
+    if (mounted) setState(() {}); // refresh bests / chest / profile
+  }
+
+  Future<void> _pickClass() async {
+    _buzz();
+    final g = await showModalBottomSheet<int>(
+      context: context,
+      backgroundColor: C.ink,
+      builder: (_) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('WHICH CLASS?', style: pixelText(18)),
+            const SizedBox(height: 16),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (var g = 1; g <= 10; g++)
+                GestureDetector(
+                  onTap: () => Navigator.pop(context, g),
+                  child: Container(
+                    width: 56,
+                    height: 56,
+                    alignment: Alignment.center,
+                    color: g == Store.profile?.grade ? C.blue : C.ink2,
+                    child: Text('$g', style: pixelText(22)),
+                  ),
+                ),
+            ]),
+          ]),
+        ),
+      ),
+    );
+    if (g == null || g == Store.profile?.grade) return;
+    try {
+      await _api.update(grade: g);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Could not change class. Check your internet.')));
+      }
+    }
+    if (mounted) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
+    final prof = Store.profile;
+    var n = 0; // tile index across sections, for the entrance stagger
     return Scaffold(
       body: SafeArea(
         child: CustomScrollView(slivers: [
@@ -90,14 +156,39 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
             sliver: SliverToBoxAdapter(
               child: Row(children: [
-                Text('PIXEL', style: pixelText(26, C.orange)),
-                const SizedBox(width: 8),
-                Text('ARCADE', style: pixelText(26)),
-                const Spacer(),
+                Expanded(
+                  child: Text(prof == null ? 'Hi!' : 'Hi, ${prof.name}!',
+                      style: pixelText(22), maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+                if (prof != null) ...[
+                  GestureDetector(
+                    onTap: _pickClass,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      color: C.blue,
+                      child: Text('CLASS ${prof.grade}', style: pixelText(12)),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 const CoinChip(),
               ]),
             ),
           ),
+          if (prof != null && !prof.emailVerified)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              sliver: SliverToBoxAdapter(
+                child: GestureDetector(
+                  onTap: () => _open(SaveProgress(api: widget.api)),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    color: C.white,
+                    child: Text('Save your progress ✦', style: pixelText(14, C.ink)),
+                  ),
+                ),
+              ),
+            ),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             sliver: SliverToBoxAdapter(
@@ -120,28 +211,40 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
               ),
             ),
           ),
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverGrid.builder(
-              itemCount: games.length,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2, mainAxisSpacing: 12, crossAxisSpacing: 12, childAspectRatio: .86),
-              itemBuilder: (_, i) {
-                final a = CurvedAnimation(
-                    parent: _enter,
-                    curve: Interval(min(i * .04, .6), min(i * .04 + .4, 1), curve: Curves.easeOutBack));
-                return AnimatedBuilder(
-                  animation: a,
-                  builder: (_, child) => Opacity(
-                    opacity: a.value.clamp(0, 1),
-                    child: Transform.translate(offset: Offset(0, (1 - a.value) * 40), child: child),
-                  ),
-                  child: GameTile(games[i], light: (i ~/ 2 + i) % 2 == 0,
-                      onTap: () => _open(GameShell(games[i]))),
-                );
-              },
+          for (final (id, label) in _subjects) ...[
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              sliver: SliverToBoxAdapter(child: Text(label, style: pixelText(16, C.orange))),
             ),
-          ),
+            Builder(builder: (_) {
+              final list = games.where((g) => g.subject == id).toList();
+              final start = n;
+              n += list.length;
+              return SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                sliver: SliverGrid.builder(
+                  itemCount: list.length,
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2, mainAxisSpacing: 12, crossAxisSpacing: 12, childAspectRatio: .86),
+                  itemBuilder: (_, i) {
+                    final a = CurvedAnimation(
+                        parent: _enter,
+                        curve: Interval(min((start + i) * .04, .6), min((start + i) * .04 + .4, 1),
+                            curve: Curves.easeOutBack));
+                    return AnimatedBuilder(
+                      animation: a,
+                      builder: (_, child) => Opacity(
+                        opacity: a.value.clamp(0, 1),
+                        child: Transform.translate(offset: Offset(0, (1 - a.value) * 40), child: child),
+                      ),
+                      child: GameTile(list[i], light: (i + start) % 2 == 0,
+                          onTap: () => _open(GameShell(list[i]))),
+                    );
+                  },
+                ),
+              );
+            }),
+          ],
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.all(24),
