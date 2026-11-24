@@ -18,17 +18,18 @@ abstract class AudioBackend {
 class _SoLoudBackend implements AudioBackend {
   final _s = SoLoud.instance;
   final _src = <String, AudioSource>{};
-  final _tracks = <String, AudioSource>{};
+  /// Music is big (~3 MB a track), so each track loads on its first play and stays cached.
+  final _tracks = <String, Future<AudioSource>>{};
   SoundHandle? _music;
+  String? _starting; // track being loaded; cleared by stopMusic
+  bool _paused = false;
+  double _vol = 0;
 
   @override
   Future<void> init() async {
     await _s.init();
     for (final n in Sfx.sfxNames) {
       _src[n] = await _s.loadAsset('assets/sfx/$n.wav');
-    }
-    for (final t in Sfx.tracks) {
-      _tracks[t] = await _s.loadAsset('assets/music/$t.wav');
     }
   }
 
@@ -40,13 +41,25 @@ class _SoLoudBackend implements AudioBackend {
 
   @override
   void startMusic(String track, double vol) {
-    final h = _s.play(_tracks[track]!, volume: 0, looping: true);
-    _s.fadeVolume(h, vol, const Duration(milliseconds: 900));
-    _music = h;
+    _starting = track;
+    _vol = vol;
+    _tracks
+        .putIfAbsent(track, () => _s.loadAsset('assets/music/$track.wav'))
+        .then((src) {
+      if (_starting != track) return; // stopped or replaced while loading
+      _starting = null;
+      final h = _s.play(src, volume: 0, looping: true, paused: _paused);
+      _s.fadeVolume(h, _vol, const Duration(milliseconds: 900));
+      _music = h;
+    }, onError: (Object e) {
+      _tracks.remove(track);
+      debugPrint('music $track failed: $e');
+    });
   }
 
   @override
   void stopMusic({required bool fade}) {
+    _starting = null;
     final old = _music;
     _music = null;
     if (old == null) return;
@@ -60,12 +73,14 @@ class _SoLoudBackend implements AudioBackend {
 
   @override
   void setMusicVolume(double v) {
+    _vol = v;
     final m = _music;
     if (m != null && _s.getIsValidVoiceHandle(m)) _s.setVolume(m, v);
   }
 
   @override
   void pause(bool p) {
+    _paused = p;
     final m = _music;
     if (m != null && _s.getIsValidVoiceHandle(m)) _s.setPause(m, p);
   }
@@ -84,7 +99,6 @@ class Sfx {
     'tap', 'click', 'coin', 'good', 'perfect', 'hit', 'jump', 'over',
     'best', 'whoosh', 'unlock', 'tick', 'start', 'chest',
   ];
-  static const tracks = ['home', 'game', 'maths', 'english', 'science', 'gk', 'results'];
 
   static Future<void> init() async {
     try {
@@ -115,7 +129,8 @@ class Sfx {
     _b.playSfx(name, vol * Store.sfxVol, pitch);
   }
 
-  /// Crossfades to a looping track (see [tracks]), or silence with null.
+  /// Crossfades to a looping track (assets/music: home, maths, english,
+  /// science, gk, results, game), or silence with null.
   /// Silent while the master switch is off; the track resumes when it is on.
   static void music(String? track) {
     _want = track;
