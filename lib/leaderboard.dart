@@ -33,9 +33,19 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
     Sfx.music('results');
     _load();
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      final b = _board;
+      // the period just ended: fetch the new one (once per ended board)
+      if (b != null && b.endsAt != _refetchedFor && !b.endsAt.isAfter(DateTime.now())) {
+        _refetchedFor = b.endsAt;
+        _load();
+      } else {
+        setState(() {});
+      }
     });
   }
+
+  DateTime? _refetchedFor;
 
   @override
   void dispose() {
@@ -123,8 +133,14 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
                 ? Center(
                     child: Padding(
                       padding: const EdgeInsets.all(32),
-                      child: Text(_msg ?? 'LOADING...',
-                          textAlign: TextAlign.center, style: pixelText(13, Colors.white70, false)),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Text(_msg ?? 'LOADING...',
+                            textAlign: TextAlign.center, style: pixelText(13, Colors.white70, false)),
+                        if (_msg != null) ...[
+                          const SizedBox(height: 16),
+                          PixelButton('RETRY', key: const Key('retry'), size: 13, onTap: _load),
+                        ],
+                      ]),
                     ),
                   )
                 : b.rows.isEmpty

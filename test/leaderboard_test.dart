@@ -20,10 +20,13 @@ Profile prof({bool verified = true}) => Profile(
     id: 's', name: 'Aarav', grade: 5, coins: 10, face: 0, emailVerified: verified,
     faces: const [0], streak: 0, bests: const {});
 
-Map boardJson({int? me, int n = 3, int mePoints = 0, String period = 'week'}) => {
+/// This week's end, the same for every board in a test run.
+final weekEnd = DateTime.now().add(const Duration(days: 2, hours: 3));
+
+Map boardJson({int? me, int n = 3, int mePoints = 0, String period = 'week', DateTime? ends}) => {
       'period': period,
       'key': '2026-W48',
-      'endsAt': DateTime.now().add(const Duration(days: 2, hours: 3)).toUtc().toIso8601String(),
+      'endsAt': (ends ?? weekEnd).toUtc().toIso8601String(),
       'rows': [
         for (var i = 0; i < n; i++)
           {'rank': i + 1, 'name': 'Kid${i + 1}', 'face': i, 'grade': 5, 'points': 100 - i}
@@ -35,7 +38,7 @@ class FakeApi extends Api {
   final Profile p;
   final List<Map> boards; // successive leaderboard responses; the last one repeats
   final calls = <String>[];
-  final Object? fail;
+  Object? fail;
   final int won;
   FakeApi(this.p, {this.boards = const [], this.fail, this.won = 0});
 
@@ -145,9 +148,29 @@ void main() {
   });
 
   testWidgets('offline with no cache shows a friendly message', (t) async {
-    final api = FakeApi(prof(), fail: const ApiError(0, 'offline'));
+    final api = FakeApi(prof(), boards: [], fail: const ApiError(0, 'offline'));
     await boot(t, LeaderboardPage(api: api), p: prof());
     expect(find.textContaining("You're offline"), findsOneWidget);
+    api.fail = null;
+    api.boards.add(boardJson());
+    await t.tap(find.text('RETRY'));
+    await t.pump();
+    expect(find.text('Kid1'), findsOneWidget);
+    expect(api.calls, ['lb:week', 'lb:week']);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the board is fetched again when the countdown reaches zero', (t) async {
+    final api = FakeApi(prof(), boards: [
+      boardJson(ends: DateTime.now()), // at zero by the first tick
+      boardJson(n: 5),
+    ]);
+    await boot(t, LeaderboardPage(api: api), p: prof()); // pumps 1s: one tick
+    await t.pump();
+    expect(api.calls, ['lb:week', 'lb:week']);
+    expect(find.text('Kid5'), findsOneWidget);
+    await t.pump(const Duration(seconds: 3));
+    expect(api.calls.length, 2); // the new board has not ended
     await t.pumpWidget(const SizedBox());
   });
 
@@ -220,8 +243,21 @@ void main() {
   testWidgets('the climbed message appears when my week rank improves', (t) async {
     final api = FakeApi(prof(), boards: [boardJson(me: 5), boardJson(me: 2)]);
     await playRun(t, api);
-    expect(api.calls, ['lb:week', 'run', 'lb:week']);
+    // baseline: live (never a stale offline board); after the run: fresh=1
+    expect(api.calls, ['lb:week:live', 'run', 'lb:week:fresh']);
     expect(find.text('You climbed 3 places!'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('no climbed message across the weekly rollover', (t) async {
+    final api = FakeApi(prof(), boards: [
+      boardJson(me: 5, ends: DateTime.now()), // last week's board
+      boardJson(me: 2, ends: DateTime.now().add(const Duration(days: 7))),
+    ]);
+    await playRun(t, api);
+    expect(api.calls, ['lb:week:live', 'run', 'lb:week:fresh']);
+    expect(find.textContaining('You climbed'), findsNothing);
+    expect(find.text('AGAIN'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 

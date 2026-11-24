@@ -453,9 +453,9 @@ class _GameShellState extends State<GameShell> with SingleTickerProviderStateMix
   int earned = 0;
   DateTime _startedAt = DateTime.now();
 
-  /// My week rank before the current run (verified learners only), and how
-  /// many places the last run climbed.
-  int? _rank;
+  /// My week board before the current run (verified learners only; never a
+  /// stale offline copy), and how many places the last run climbed.
+  Board? _week;
   int climbed = 0;
   bool get _ranked => Store.profile?.emailVerified == true;
 
@@ -465,7 +465,11 @@ class _GameShellState extends State<GameShell> with SingleTickerProviderStateMix
     _newCtl();
     _fx = createTicker(_tickFx)..start();
     Sfx.music(widget.info.subject.isEmpty ? 'game' : widget.info.subject);
-    if (_ranked) Api.i.leaderboard('week').then((b) => _rank = b.myRank, onError: (_) {});
+    if (_ranked) {
+      Api.i.leaderboard('week', live: true).then((b) {
+        _week = b;
+      }, onError: (_) {});
+    }
   }
 
   final _fxTick = ValueNotifier<int>(0); // repaints particles/shake without rebuilding
@@ -533,11 +537,13 @@ class _GameShellState extends State<GameShell> with SingleTickerProviderStateMix
     });
     if (!_ranked) return;
     // "You climbed N places!": silent on any failure, results are already up
-    final before = _rank;
+    final before = _week;
     try {
-      final after = _rank = (await Api.i.leaderboard('week')).myRank;
-      if (before != null && after != null && after < before && mounted && c == ctl) {
-        setState(() => climbed = before - after);
+      final after = _week = await Api.i.leaderboard('week', fresh: true);
+      final (b, a) = (before?.myRank, after.myRank);
+      // a different endsAt means the week rolled over: the ranks don't compare
+      if (b != null && a != null && a < b && before!.endsAt == after.endsAt && mounted && c == ctl) {
+        setState(() => climbed = b - a);
       }
     } catch (_) {}
   }
