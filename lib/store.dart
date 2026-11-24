@@ -126,6 +126,29 @@ class Store {
     }
   }
 
+  static void cacheJson(String key, Map j) => _p.setString(key, jsonEncode(j));
+
+  static Map? cachedJson(String key) {
+    final s = _p.getString(key);
+    if (s == null) return null;
+    try {
+      return jsonDecode(s) as Map;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // last pick on the game picker
+  static String? get lastSubject => _p.getString('lastSubject');
+  static set lastSubject(String? v) =>
+      v == null ? _p.remove('lastSubject') : _p.setString('lastSubject', v);
+  static String? get lastTopic => _p.getString('lastTopic');
+  static set lastTopic(String? v) =>
+      v == null ? _p.remove('lastTopic') : _p.setString('lastTopic', v);
+  static String? get lastType => _p.getString('lastType');
+  static set lastType(String? v) =>
+      v == null ? _p.remove('lastType') : _p.setString('lastType', v);
+
   static void queueRun(Map run) =>
       _p.setStringList('runQueue', [...?_p.getStringList('runQueue'), jsonEncode(run)]);
 

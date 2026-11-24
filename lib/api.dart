@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'learn/question.dart';
+import 'learn/rounds.dart';
 import 'store.dart';
 
 class ApiError implements Exception {
@@ -239,6 +240,35 @@ class Api {
       final c = Store.cachedQuestions(game, grade);
       if (c == null || c.isEmpty) throw const ApiError(0, 'offline');
       return c;
+    }
+  }
+
+  /// Topics and available game types for a subject at the student's grade.
+  /// [topic] narrows `types` to that topic. Offline falls back to the cache.
+  Future<Catalog> catalog(String subject, {String topic = 'all'}) =>
+      _cached('c_${subject}_${topic}_${Store.profile?.grade ?? 0}',
+          '/catalog?subject=$subject&topic=$topic', Catalog.fromJson);
+
+  /// Rounds for a game. 404 not_enough comes through as ApiError(404, 'not_enough').
+  Future<List<Round>> rounds(String subject, String topic, String type) => _cached(
+      'r_${subject}_${topic}_${type}_${Store.profile?.grade ?? 0}',
+      '/rounds?subject=$subject&topic=$topic&type=$type&n=20',
+      (j) => (j['rounds'] as List).map((r) => Round.fromJson(type, r as Map)).toList());
+
+  /// GET [path], parse and cache the raw JSON under [key]; on a network
+  /// failure parse the cached copy, or throw ApiError(0, 'offline').
+  Future<T> _cached<T>(String key, String path, T Function(Map) parse) async {
+    try {
+      final j = await _send('GET', path);
+      final v = parse(j);
+      Store.cacheJson(key, j);
+      return v;
+    } on ApiError {
+      rethrow;
+    } catch (_) {
+      final c = Store.cachedJson(key);
+      if (c == null) throw const ApiError(0, 'offline');
+      return parse(c);
     }
   }
 
