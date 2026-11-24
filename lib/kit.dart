@@ -85,9 +85,10 @@ class GameCtl extends ChangeNotifier {
   int correct = 0, total = 0, streak = 0;
 
   /// Records a round's answer for each of its source questions ([qs]). Right: +1
-  /// point plus 1 more per 3 in a row. Wrong: hit, and [reveal] (the right
-  /// answer) pops up at [at] (cells).
-  void answer(List<Qref> qs, bool ok, {Offset at = const Offset(24, 20), String? reveal}) {
+  /// point plus 1 more per 3 in a row ([points] overrides that). Wrong: hit, and
+  /// [reveal] (the right answer) pops up at [at] (cells).
+  void answer(List<Qref> qs, bool ok,
+      {Offset at = const Offset(24, 20), String? reveal, int? points}) {
     total++;
     for (final q in qs) {
       if (answers.length < 50) answers.add({'q': q.q, 'topic': q.topic, 'ok': ok}); // server cap
@@ -95,7 +96,7 @@ class GameCtl extends ChangeNotifier {
     if (ok) {
       correct++;
       streak++;
-      add(1 + streak ~/ 3, at: at);
+      add(points ?? 1 + streak ~/ 3, at: at);
       bump();
     } else {
       streak = 0;

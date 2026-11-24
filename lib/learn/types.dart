@@ -2,7 +2,9 @@
 // A type whose engine is still null shows as "Coming soon" on the Play screen.
 import '../kit.dart';
 import '../pixel.dart';
+import 'match.dart';
 import 'pick.dart';
+import 'pop.dart';
 import 'rounds.dart';
 import 'spell.dart';
 import 'sprint.dart';
@@ -130,25 +132,25 @@ final types = <TypeInfo>[
     ('GOAL', 'Answer before the bar runs out. It gets faster.'),
     ('BONUS', 'Every 3 right in a row earns an extra point.'),
     ('AVOID', 'One wrong answer or a timeout ends the run.'),
-  ], (c, r) => SprintGame(c, r.cast<SprintRound>())),
+  ], (c, r) => SprintGame(c, List<SprintRound>.from(r))),
   TypeInfo('quiz', 'Quiz', 'Pick the right answer.', _quizIcon, const [
     ('TAP', 'Pick the right answer from four.'),
     ('GOAL', 'Answer 20 questions before the clock runs out.'),
     ('BONUS', 'Every 3 right in a row earns an extra point.'),
     ('AVOID', 'Three wrong answers and the run is over.'),
-  ], (c, r) => PickGame(c, r.cast<QuizRound>())),
+  ], (c, r) => PickGame(c, List<QuizRound>.from(r))),
   TypeInfo('pop', 'Pop', 'Pop the right bubble.', _popIcon, const [
     ('TAP', 'Pop the bubble with the right answer.'),
     ('GOAL', 'Catch it before it floats off the top.'),
     ('BONUS', 'Every 3 right in a row earns an extra point.'),
     ('AVOID', 'A wrong pop or a missed answer costs a heart.'),
-  ], null),
+  ], (c, r) => PopGame(c, List<PopRound>.from(r))),
   TypeInfo('match', 'Match', 'Pair each question with its answer.', _matchIcon, const [
     ('TAP', 'Tap a left tile, then its answer on the right.'),
     ('GOAL', 'Match all 4 pairs to clear the round.'),
     ('BONUS', 'A round with no misses earns 2 extra points.'),
     ('AVOID', 'Three wrong pairs and the run is over.'),
-  ], null),
+  ], (c, r) => MatchGame(c, List<MatchRound>.from(r))),
   TypeInfo('sort', 'Sort', 'Send each card to its group.', _sortIcon, const [
     ('TAP', 'Tap or swipe a side to send the card there.'),
     ('GOAL', 'Sort every card before the time runs out.'),
@@ -166,7 +168,7 @@ final types = <TypeInfo>[
     ('GOAL', 'Spell the word from the clue. 20 seconds each.'),
     ('BONUS', 'Every 3 right in a row earns an extra point.'),
     ('AVOID', 'Three wrong words and the run is over.'),
-  ], (c, r) => SpellGame(c, r.cast<SpellRound>())),
+  ], (c, r) => SpellGame(c, List<SpellRound>.from(r))),
 ];
 
 /// The shell's game for [subject] × [t]: run id `subject:type`, the subject's

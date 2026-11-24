@@ -18,8 +18,8 @@ class FakeApi extends Api {
     catalogs.add('$subject:$topic');
     return Catalog(
       subject == 'science' ? const [CatalogTopic('plants', 'Plants', 12)] : const [],
-      // quiz unavailable, spell missing entirely
-      {'sprint': true, 'quiz': false, 'pop': true},
+      // quiz unavailable, spell and match missing entirely, sort available but no engine yet
+      {'sprint': true, 'quiz': false, 'pop': true, 'sort': true},
     );
   }
 
@@ -83,11 +83,13 @@ void main() {
 
   testWidgets('unavailable and coming-soon types cannot be tapped', (t) async {
     final api = await boot(t, prefs: {'lastSubject': 'science'});
-    expect(find.text('Not enough questions yet'), findsNWidgets(2)); // quiz (false) + spell (missing)
-    expect(find.text('Coming soon'), findsNWidgets(4)); // pop (available, no engine yet), match, sort, order
+    // quiz (false) + spell and match (missing)
+    expect(find.text('Not enough questions yet'), findsNWidgets(3));
+    expect(find.text('Coming soon'), findsNWidgets(2)); // sort (available, no engine yet), order
     await t.tap(find.text('QUIZ'));
     await t.tap(find.text('SPELL'));
-    await t.tap(find.text('POP'));
+    await t.tap(find.text('MATCH'));
+    await t.tap(find.text('SORT'));
     await t.pumpAndSettle();
     expect(api.roundCalls, isEmpty);
     expect(find.byType(GameShell), findsNothing);
