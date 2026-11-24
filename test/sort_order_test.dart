@@ -41,6 +41,43 @@ void main() {
     await settle(t);
   });
 
+  testWidgets('Sort: a swipe right sends the card right', (t) async {
+    final ctl = newCtl();
+    await boot(t, SortGame(ctl, [sort, sort]));
+    final st = t.state<SortState>(find.byType(SortGame));
+    await run(t, .5);
+    await t.dragFrom(const Offset(200, 330), const Offset(120, 0)); // swipe right: ODD, '2' is even
+    await t.pump(const Duration(milliseconds: 50));
+    expect((ctl.correct, ctl.total, st.lives), (0, 1, 2));
+    await settle(t);
+  });
+
+  testWidgets('Sort: the third wrong side ends the run', (t) async {
+    final ctl = newCtl();
+    await boot(t, SortGame(ctl, [sort, sort]));
+    final st = t.state<SortState>(find.byType(SortGame));
+    await run(t, .5);
+    for (final (_, b) in sort.cards.take(3)) {
+      await tapCell(t, b == 0 ? 38 : 10, 40); // the other side
+      await run(t, 1.2); // bounce, then filed
+    }
+    expect((st.lives, ctl.over), (0, true));
+    await settle(t);
+  });
+
+  testWidgets('Sort: a right card in flight at time-up is filed, not frozen', (t) async {
+    final ctl = newCtl();
+    await boot(t, SortGame(ctl, [sort, sort]));
+    final st = t.state<SortState>(find.byType(SortGame));
+    await run(t, 14.8);
+    await tapCell(t, 10, 40); // '2' to EVEN; the 0.3s flight outlasts the 15s limit
+    expect(st.side, 0);
+    await run(t, .4);
+    expect((st.side, st.c, ctl.correct, st.lives), (null, 1, 1, 2));
+    expect(st.inBucket, [1, 0]);
+    await settle(t);
+  });
+
   testWidgets('Sort: the wrong side bounces back, costs a heart, then files the card correctly', (t) async {
     final ctl = newCtl();
     await boot(t, SortGame(ctl, [sort, sort]));
@@ -134,6 +171,7 @@ void main() {
     expect(st.lives, 3);
     await run(t, .7);
     expect((ctl.total, st.lives), (1, 2));
+    expect([for (var i = 0; i < 3; i++) st.slotText(i)], ['1', '2', '3']); // the answer shows
     await settle(t);
   });
 }

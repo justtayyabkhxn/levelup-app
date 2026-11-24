@@ -170,7 +170,7 @@ class SpellState extends LoopState<SpellGame> {
             }
           }
           if (result == -1) {
-            missNote(p, word, cur.explanation, slotY + sh + 2, tilesY - slotY - sh - 3);
+            missNote(p, cur.answer.trim(), cur.explanation, slotY + sh + 2, tilesY - slotY - sh - 3);
           }
 
           // letter tiles

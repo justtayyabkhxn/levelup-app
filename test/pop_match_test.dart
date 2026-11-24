@@ -57,6 +57,73 @@ void main() {
     await settle(t);
   });
 
+  testWidgets('Pop: an escape is a miss even when no option matches the answer', (t) async {
+    final ctl = newCtl();
+    await boot(t, PopGame(ctl, [const PopRound('Pick z', ['a', 'b', 'c', 'd'], 'z', [Qref('p', 'x')], null)]));
+    final st = t.state<PopState>(find.byType(PopGame));
+    expect(st.rightIdx, -1);
+    await run(t, 8.5);
+    expect((ctl.correct, ctl.total, st.lives), (0, 1, 2));
+    await settle(t);
+  });
+
+  testWidgets('Pop: neighbouring bubbles never overlap, wherever they wobble', (t) async {
+    final ctl = newCtl();
+    await boot(t, PopGame(ctl, [pop]));
+    final st = t.state<PopState>(find.byType(PopGame));
+    for (final w in [-5.0, 5.0]) {
+      for (var i = 0; i < 4; i++) {
+        st.wobble[i].x = i.isEven ? w : -w; // neighbours swing toward each other
+      }
+      for (var i = 0; i < 3; i++) {
+        final gap = st.bubbleCenter(i + 1).dx - st.bubbleCenter(i).dx;
+        expect(gap, greaterThan(PopState.bw + 1), reason: 'hit boxes $i/${i + 1}');
+      }
+      expect(st.bubbleCenter(0).dx - PopState.bw / 2, greaterThanOrEqualTo(0));
+      expect(st.bubbleCenter(3).dx + PopState.bw / 2, lessThanOrEqualTo(PopState.cols));
+    }
+    await settle(t);
+  });
+
+  testWidgets('Pop: the third miss ends the run', (t) async {
+    final ctl = newCtl();
+    await boot(t, PopGame(ctl, List.filled(5, pop)));
+    final st = t.state<PopState>(find.byType(PopGame));
+    for (var k = 0; k < 3; k++) {
+      await run(t, 2); // bubbles rise into view
+      final c = st.bubbleCenter((st.rightIdx + 1) % 4);
+      await tapCell(t, c.dx, c.dy);
+      expect(st.lives, 2 - k);
+      if (k < 2) await run(t, 1.5); // the miss hold, then the next round
+    }
+    expect(ctl.over, isTrue);
+    await settle(t);
+  });
+
+  testWidgets('Match: taps are ignored while a miss wobbles; the third miss ends the run',
+      (t) async {
+    final ctl = newCtl();
+    await boot(t, MatchGame(ctl, [match, match]));
+    final st = t.state<MatchState>(find.byType(MatchGame));
+    Future<void> pair(int left, int right) async {
+      final l = st.leftCenter(left), r = st.rightCenter(st.slotOf(right));
+      await tapCell(t, l.dx, l.dy);
+      await tapCell(t, r.dx, r.dy);
+    }
+
+    await pair(0, 1); // wrong
+    await pair(2, 2); // right, but inside the wobble: ignored
+    expect(st.locked, [false, false, false, false]);
+    expect((ctl.total, st.lives), (1, 2));
+    await run(t, .6);
+    await pair(0, 2);
+    await run(t, .6);
+    expect((ctl.over, st.lives), (false, 1));
+    await pair(1, 3);
+    expect((ctl.over, st.lives), (true, 0));
+    await settle(t);
+  });
+
   testWidgets('Match: correct pair locks, wrong pair is a miss, 4 pairs advance', (t) async {
     final ctl = newCtl();
     await boot(t, MatchGame(ctl, [match, match, match]));

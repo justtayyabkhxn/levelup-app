@@ -15,6 +15,7 @@ class C {
   static const line = Color(0xFF232323); // grid lines
   static const white = Color(0xFFFFFFFF);
   static const blue = Color(0xFF2E6BFF);
+  static const green = Color(0xFF2FBF71); // matched pairs
 }
 
 typedef P = (int x, int y, Color c);

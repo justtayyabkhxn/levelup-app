@@ -115,10 +115,16 @@ class SortState extends LoopState<SortGame> {
 
   /// Every card not yet sorted counts as one miss.
   void timeUp() {
-    final from = side == null ? c : c + 1;
-    if (from >= cards.length) return; // the last card is already on its way
+    final s = side;
+    if (s != null) {
+      if (c + 1 >= cards.length) return; // the last card is already on its way
+      // file the card in flight now; the round freezes during the hold
+      inBucket[s]++;
+      c++;
+      side = null;
+    }
     missed = true;
-    ctl.answer([for (var i = from; i < cards.length && i < cur.qs.length; i++) cur.qs[i]], false,
+    ctl.answer([for (var i = c; i < cards.length && i < cur.qs.length; i++) cur.qs[i]], false,
         at: Offset(24, cardY + ch + 4), reveal: 'TIME UP');
     if (--lives <= 0) return ctl.end(delayMs: 1400);
     hold = 1.4;
@@ -158,6 +164,7 @@ class SortState extends LoopState<SortGame> {
     cols: cols,
     onDown: down,
     onUp: up,
+    onCancel: () => _from = null,
     paint: (p) {
       rows = p.rows;
 

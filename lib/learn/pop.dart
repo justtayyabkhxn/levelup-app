@@ -66,7 +66,9 @@ class PopState extends LoopState<PopGame> {
   Offset bubbleCenter(int i) {
     final p = since / (limit * speed[i]);
     final y0 = rows + bw / 2, y1 = cardY + cardH - bw / 2;
-    return Offset(7 + i * 34 / 3 + wobble[i].x, y0 + (y1 - y0) * p);
+    // lanes 12.27 cells apart, wobble capped at .6: neighbours (10 wide, hit
+    // box 11) never overlap, and the outer ones stay on the 48-cell stage
+    return Offset(5.6 + i * 36.8 / 3 + wobble[i].x.clamp(-.6, .6), y0 + (y1 - y0) * p);
   }
 
   /// Popped, or already floated away behind the card.
@@ -89,7 +91,7 @@ class PopState extends LoopState<PopGame> {
     for (var i = 0; i < 4; i++) {
       // the spring chases a target that swings side to side
       wobble[i]
-        ..target = (since * rhythm[i] + i * .5).floor().isEven ? .9 : -.9
+        ..target = (since * rhythm[i] + i * .5).floor().isEven ? .5 : -.5
         ..step(dt);
     }
     if (since >= limit) choose(-1);
@@ -98,7 +100,7 @@ class PopState extends LoopState<PopGame> {
   void choose(int i) {
     if (ctl.over || hold > 0 || rows == 0) return;
     chosen = i;
-    final ok = i == rightIdx;
+    final ok = rightIdx >= 0 && i == rightIdx; // an escape (-1) is never right
     final at = i >= 0 ? bubbleCenter(i) : Offset(24, cardY + cardH + 2);
     if (i >= 0) {
       popped[i] = true;

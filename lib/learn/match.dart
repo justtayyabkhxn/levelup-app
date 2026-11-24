@@ -7,8 +7,6 @@ import '../pixel.dart';
 import 'rounds.dart';
 import 'ui.dart';
 
-const _green = Color(0xFF2FBF71);
-
 /// Two columns of 4 tiles: prompts on the left, their answers shuffled on the
 /// right. Tap a left tile, then its answer. 3 hearts, up to 10 rounds.
 class MatchGame extends GameWidget {
@@ -142,14 +140,14 @@ class MatchState extends LoopState<MatchGame> {
         final a = leftCenter(i) + const Offset(tw / 2, 0), b = rightCenter(slotOf(i)) - const Offset(tw / 2, 0);
         for (var k = 0; k <= 12; k++) {
           final o = Offset.lerp(a, b, k / 12)!;
-          p.rect(o.dx - .4, o.dy - .4, .8, .8, _green);
+          p.rect(o.dx - .4, o.dy - .4, .8, .8, C.green);
         }
       }
 
       final s = pop.x.clamp(0.0, 1.3), w = wrong;
       for (var i = 0; i < pairs.length; i++) {
         final lCol = locked[i]
-            ? _green
+            ? C.green
             : w?.$1 == i
             ? C.orange
             : sel == i
@@ -158,7 +156,7 @@ class MatchState extends LoopState<MatchGame> {
         tile(p, lx + (w?.$1 == i ? wobble.x * .3 : 0), tileY(i), pairs[i].$1, lCol, s);
         final pr = order[i];
         final rCol = locked[pr]
-            ? _green
+            ? C.green
             : w?.$2 == i
             ? C.orange
             : C.white;

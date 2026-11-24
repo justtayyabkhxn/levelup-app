@@ -338,6 +338,9 @@ class PixelStage extends StatefulWidget {
   final int cols;
   final void Function(Px p) paint;
   final void Function(Offset cell)? onDown, onMove, onUp;
+
+  /// The pointer was taken away (system gesture, ...): no onUp follows.
+  final VoidCallback? onCancel;
   final void Function(int dx, int dy)? onSwipe;
   final bool grid;
   const PixelStage(
@@ -348,6 +351,7 @@ class PixelStage extends StatefulWidget {
       this.onDown,
       this.onMove,
       this.onUp,
+      this.onCancel,
       this.onSwipe,
       this.grid = true});
   @override
@@ -368,6 +372,10 @@ class _PixelStageState extends State<PixelStage> {
             widget.onDown?.call(cell(e.localPosition));
           },
           onPointerMove: (e) => widget.onMove?.call(cell(e.localPosition)),
+          onPointerCancel: (_) {
+            _start = null;
+            widget.onCancel?.call();
+          },
           onPointerUp: (e) {
             widget.onUp?.call(cell(e.localPosition));
             final s = _start;
