@@ -30,6 +30,7 @@ abstract class Round {
             ex);
       case 'sort':
         final b = strs(j['buckets']);
+        if (b.length < 2) throw const FormatException('a sort round needs 2 buckets');
         return SortRound(
             (b[0], b[1]),
             (j['cards'] as List)

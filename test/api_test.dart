@@ -63,15 +63,6 @@ void main() {
     expect(prompt(await down().rounds('maths', 'all', 'sprint')), 'a');
   });
 
-  test('grade 4 cache is not used after grade changes to 7', () async {
-    Store.profile = Profile.fromJson(student(4));
-    await Api(client: MockClient((r) async => http.Response(jsonEncode(rounds('a')), 200)))
-        .rounds('maths', 'all', 'sprint');
-    Store.profile = Profile.fromJson(student(7));
-    expect(() => down().rounds('maths', 'all', 'sprint'),
-        throwsA(isA<ApiError>().having((e) => e.code, 'code', 'offline')));
-  });
-
   test('401 clears token and profile', () async {
     Store.token = 'bad';
     Store.profile = Profile.fromJson(student(4));

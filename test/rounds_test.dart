@@ -101,6 +101,33 @@ void main() {
             .having((e) => e.code, 'code', 'not_enough')));
   });
 
+  test('a sort round with fewer than 2 buckets is a FormatException', () {
+    expect(() => Round.fromJson('sort', {'buckets': ['A'], 'cards': [], 'qs': qs}),
+        throwsFormatException);
+  });
+
+  test('a malformed 200 is bad_response, not offline; a bad cached copy counts as none', () async {
+    Store.cacheJson('r_gk_all_quiz_4', {'rounds': []}); // must not be used
+    final notJson = Api(client: MockClient((_) async => http.Response('<html>oops</html>', 200)));
+    for (final api in [notJson, serve({'rounds': 'nope'})]) {
+      await expectLater(api.rounds('gk', 'all', 'quiz'),
+          throwsA(isA<ApiError>().having((e) => e.code, 'code', 'bad_response')));
+    }
+    Store.cacheJson('r_gk_all_quiz_4', {'rounds': 'nope'});
+    await expectLater(down().rounds('gk', 'all', 'quiz'),
+        throwsA(isA<ApiError>().having((e) => e.code, 'code', 'offline')));
+  });
+
+  test('query values are encoded', () async {
+    Uri? url;
+    final api = Api(client: MockClient((r) async {
+      url = r.url;
+      return http.Response(jsonEncode({'topics': [], 'types': []}), 200);
+    }));
+    await api.catalog('gk', topic: 'a&b=c d');
+    expect(url!.queryParameters, {'subject': 'gk', 'topic': 'a&b=c d'});
+  });
+
   test('last pick persists', () {
     expect(Store.lastSubject, isNull);
     Store.lastSubject = 'gk';

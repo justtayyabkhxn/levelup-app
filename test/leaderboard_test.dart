@@ -40,8 +40,8 @@ class FakeApi extends Api {
   FakeApi(this.p, {this.boards = const [], this.fail, this.won = 0});
 
   @override
-  Future<Board> leaderboard(String period) async {
-    calls.add('lb:$period');
+  Future<Board> leaderboard(String period, {bool live = false, bool fresh = false}) async {
+    calls.add('lb:$period${fresh ? ':fresh' : live ? ':live' : ''}');
     if (fail != null) throw fail!;
     return Board.fromJson(boards.length > 1 ? boards.removeAt(0) : boards.first);
   }
@@ -174,6 +174,27 @@ void main() {
     up = false;
     expect((await api.leaderboard('week')).myRank, 2);
     expect(() => api.leaderboard('month'), throwsA(isA<ApiError>()));
+  });
+
+  test('live and fresh boards never come from the cache; only fresh sends fresh=1', () async {
+    SharedPreferences.setMockInitialValues({});
+    await Store.init();
+    Store.profile = prof();
+    var up = true;
+    final urls = <Uri>[];
+    final api = Api(client: MockClient((r) async {
+      if (!up) throw http.ClientException('down');
+      urls.add(r.url);
+      return http.Response(jsonEncode(boardJson(me: 2)), 200);
+    }));
+    await api.leaderboard('week');
+    await api.leaderboard('week', live: true);
+    await api.leaderboard('week', fresh: true);
+    expect(urls.map((u) => u.queryParameters['fresh']), [null, null, '1']);
+    up = false;
+    expect((await api.leaderboard('week')).myRank, 2); // the page may show the last board
+    await expectLater(api.leaderboard('week', live: true), throwsA(isA<ApiError>()));
+    await expectLater(api.leaderboard('week', fresh: true), throwsA(isA<ApiError>()));
   });
 
   Future<void> playRun(WidgetTester t, FakeApi api) async {

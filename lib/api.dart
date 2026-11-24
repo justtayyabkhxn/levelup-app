@@ -191,7 +191,8 @@ class Api {
   final http.Client _c;
   final String base;
 
-  /// Throws ApiError for HTTP errors; network failures propagate as-is.
+  /// Throws ApiError for HTTP errors and for a success body that is not a JSON
+  /// object ('bad_response'); network failures propagate as-is.
   Future<Map> _send(String method, String path, [Map? body]) async {
     final req = http.Request(method, Uri.parse('$base/api/v1$path'));
     req.headers['content-type'] = 'application/json';
@@ -201,9 +202,12 @@ class Api {
     final res = await http.Response.fromStream(
         await _c.send(req).timeout(const Duration(seconds: 15)));
     Map j = {};
+    var bad = false;
     try {
-      j = jsonDecode(utf8.decode(res.bodyBytes)) as Map;
-    } catch (_) {}
+      if (res.bodyBytes.isNotEmpty) j = jsonDecode(utf8.decode(res.bodyBytes)) as Map;
+    } catch (_) {
+      bad = true;
+    }
     if (res.statusCode == 401) {
       await Store.signOut();
       throw const ApiError(401, 'unauthorized');
@@ -211,8 +215,12 @@ class Api {
     if (res.statusCode >= 400) {
       throw ApiError(res.statusCode, '${j['error'] ?? 'error'}', j['holder'] as String?);
     }
+    if (bad) throw ApiError(res.statusCode, 'bad_response');
     return j;
   }
+
+  /// [path] with [q] as a properly encoded query string.
+  static String _q(String path, Map<String, String> q) => '$path?${Uri(queryParameters: q).query}';
 
   Profile _profile(Map j) =>
       Store.profile = Profile.fromJson(j['student'] as Map);
@@ -261,13 +269,16 @@ class Api {
   /// [topic] narrows `types` to that topic. Offline falls back to the cache.
   Future<Catalog> catalog(String subject, {String topic = 'all'}) =>
       _cached('c_${subject}_${topic}_${Store.profile?.grade ?? 0}',
-          '/catalog?subject=$subject&topic=$topic', Catalog.fromJson);
+          _q('/catalog', {'subject': subject, 'topic': topic}), Catalog.fromJson);
 
   /// Leaderboard for 'week' or 'month'; offline falls back to the last board.
-  Future<Board> leaderboard(String period) => _cached(
+  /// [live]: from the network or not at all (no stale board). [fresh] (implies
+  /// live): the server skips its cache too, for the board right after a run.
+  Future<Board> leaderboard(String period, {bool live = false, bool fresh = false}) => _cached(
       'lb_${period}_${Store.profile?.id}_${Store.profile?.grade ?? 0}',
-      '/leaderboard?period=$period',
-      Board.fromJson);
+      _q('/leaderboard', {'period': period, if (fresh) 'fresh': '1'}),
+      Board.fromJson,
+      fallback: !live && !fresh);
 
   /// Claims last week's leaderboard reward (idempotent on the server) and
   /// takes the server's coin balance.
@@ -283,24 +294,36 @@ class Api {
   /// Rounds for a game. 404 not_enough comes through as ApiError(404, 'not_enough').
   Future<List<Round>> rounds(String subject, String topic, String type) => _cached(
       'r_${subject}_${topic}_${type}_${Store.profile?.grade ?? 0}',
-      '/rounds?subject=$subject&topic=$topic&type=$type&n=20',
+      _q('/rounds', {'subject': subject, 'topic': topic, 'type': type, 'n': '20'}),
       (j) => (j['rounds'] as List).map((r) => Round.fromJson(type, r as Map)).toList());
 
-  /// GET [path], parse and cache the raw JSON under [key]; on a network
-  /// failure parse the cached copy, or throw ApiError(0, 'offline').
-  Future<T> _cached<T>(String key, String path, T Function(Map) parse) async {
+  /// GET [path], parse and cache the raw JSON under [key]. A body that does not
+  /// parse is ApiError(200, 'bad_response'). On a network failure parse the
+  /// cached copy ([fallback]); no usable copy is ApiError(0, 'offline').
+  Future<T> _cached<T>(String key, String path, T Function(Map) parse,
+      {bool fallback = true}) async {
+    final Map j;
     try {
-      final j = await _send('GET', path);
-      final v = parse(j);
-      Store.cacheJson(key, j);
-      return v;
+      j = await _send('GET', path);
     } on ApiError {
       rethrow;
     } catch (_) {
-      final c = Store.cachedJson(key);
-      if (c == null) throw const ApiError(0, 'offline');
-      return parse(c);
+      final c = fallback ? Store.cachedJson(key) : null;
+      if (c != null) {
+        try {
+          return parse(c);
+        } catch (_) {} // a bad cached copy counts as none
+      }
+      throw const ApiError(0, 'offline');
     }
+    final T v;
+    try {
+      v = parse(j);
+    } catch (_) {
+      throw const ApiError(200, 'bad_response');
+    }
+    Store.cacheJson(key, j);
+    return v;
   }
 
   /// Worth keeping and retrying later: server hiccups, not a bad request.
