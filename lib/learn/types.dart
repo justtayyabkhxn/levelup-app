@@ -129,19 +129,19 @@ final types = <TypeInfo>[
   TypeInfo('sprint', 'Sprint', 'Right or wrong? Be quick!', _sprintIcon, const [
     ('TAP', 'RIGHT if it is correct, WRONG if it is not.'),
     ('GOAL', 'Answer before the bar runs out. It gets faster.'),
-    ('BONUS', 'Every 3 right in a row earns an extra point.'),
+    ('BONUS', 'Every 3 right in a row earns an extra point, up to +2.'),
     ('AVOID', 'One wrong answer or a timeout ends the run.'),
   ], (c, r) => SprintGame(c, List<SprintRound>.from(r))),
   TypeInfo('quiz', 'Quiz', 'Pick the right answer.', _quizIcon, const [
     ('TAP', 'Pick the right answer from four.'),
     ('GOAL', 'Answer 20 questions before the clock runs out.'),
-    ('BONUS', 'Every 3 right in a row earns an extra point.'),
+    ('BONUS', 'Every 3 right in a row earns an extra point, up to +2.'),
     ('AVOID', 'Three wrong answers and the run is over.'),
   ], (c, r) => PickGame(c, List<QuizRound>.from(r))),
   TypeInfo('pop', 'Pop', 'Pop the right bubble.', _popIcon, const [
     ('TAP', 'Pop the bubble with the right answer.'),
     ('GOAL', 'Catch it before it floats off the top.'),
-    ('BONUS', 'Every 3 right in a row earns an extra point.'),
+    ('BONUS', 'Every 3 right in a row earns an extra point, up to +2.'),
     ('AVOID', 'A wrong pop or a missed answer costs a heart.'),
   ], (c, r) => PopGame(c, List<PopRound>.from(r))),
   TypeInfo('match', 'Match', 'Pair each question with its answer.', _matchIcon, const [
@@ -153,19 +153,19 @@ final types = <TypeInfo>[
   TypeInfo('sort', 'Sort', 'Send each card to its group.', _sortIcon, const [
     ('TAP', 'Tap or swipe a side to send the card there.'),
     ('GOAL', 'Sort every card before the time runs out.'),
-    ('BONUS', 'Every 3 right in a row earns an extra point.'),
+    ('BONUS', 'A round sorted with no misses scores. 3 in a row earn extra, up to +2.'),
     ('AVOID', 'Three wrong sorts and the run is over.'),
   ], (c, r) => SortGame(c, List<SortRound>.from(r))),
   TypeInfo('order', 'Order', 'Put things in the right order.', _orderIcon, const [
     ('TAP', 'Tap tiles in order. Tap a placed tile to take it back.'),
     ('GOAL', 'Fill the slots in the right order. 20 seconds each.'),
-    ('BONUS', 'Every 3 right in a row earns an extra point.'),
+    ('BONUS', 'Every 3 right in a row earns an extra point, up to +2.'),
     ('AVOID', 'Three wrong orders and the run is over.'),
   ], (c, r) => OrderGame(c, List<OrderRound>.from(r))),
   TypeInfo('spell', 'Spell', 'Build the word from the clue.', _spellIcon, const [
     ('TAP', 'Tap letters to fill the blanks. Tap a filled blank to take it back.'),
     ('GOAL', 'Spell the word from the clue. 20 seconds each.'),
-    ('BONUS', 'Every 3 right in a row earns an extra point.'),
+    ('BONUS', 'Every 3 right in a row earns an extra point, up to +2.'),
     ('AVOID', 'Three wrong words and the run is over.'),
   ], (c, r) => SpellGame(c, List<SpellRound>.from(r))),
 ];

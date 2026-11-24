@@ -18,13 +18,13 @@ void main() {
     expect([for (final q in [0, 5, 10, 15]) SortState.limitFor(q)], [15, 12, 9, 9]);
   });
 
-  testWidgets('Sort: tapping the right side scores and the card flies in', (t) async {
+  testWidgets('Sort: tapping the right side files the card (scored with the round)', (t) async {
     final ctl = newCtl();
     await boot(t, SortGame(ctl, [sort, sort]));
     final st = t.state<SortState>(find.byType(SortGame));
     await run(t, .5);
     await tapCell(t, 10, 40); // left: EVEN, card '2'
-    expect((ctl.correct, ctl.total, ctl.score, st.lives), (1, 1, 1, 3));
+    expect((ctl.correct, ctl.total, ctl.score, ctl.answers.length, st.lives), (0, 0, 0, 1, 3));
     await run(t, .5);
     expect(st.c, 1);
     expect(st.inBucket, [1, 0]);
@@ -37,7 +37,7 @@ void main() {
     await run(t, .5);
     await t.dragFrom(const Offset(200, 330), const Offset(-120, 0)); // swipe left: EVEN
     await t.pump(const Duration(milliseconds: 50));
-    expect((ctl.correct, ctl.total), (1, 1));
+    expect((ctl.answers.single['ok'], ctl.total), (true, 0));
     await settle(t);
   });
 
@@ -73,7 +73,7 @@ void main() {
     await tapCell(t, 10, 40); // '2' to EVEN; the 0.3s flight outlasts the 15s limit
     expect(st.side, 0);
     await run(t, .4);
-    expect((st.side, st.c, ctl.correct, st.lives), (null, 1, 1, 2));
+    expect((st.side, st.c, ctl.correct, st.lives), (null, 1, 0, 2));
     expect(st.inBucket, [1, 0]);
     await settle(t);
   });
@@ -100,7 +100,7 @@ void main() {
       await tapCell(t, b == 0 ? 10 : 38, 40);
       await run(t, .5);
     }
-    expect(ctl.correct, 6);
+    expect((ctl.correct, ctl.score), (1, 1));
     await run(t, 1);
     expect((st.q, st.c), (1, 0));
     await settle(t);
@@ -127,11 +127,11 @@ void main() {
     return st;
   }
 
-  testWidgets('Order: the right order scores a point per item', (t) async {
+  testWidgets('Order: the right order is one right answer', (t) async {
     final ctl = newCtl();
     await boot(t, OrderGame(ctl, [order, order]));
     final st = await tapOrder(t, ['1', '2', '3']);
-    expect((ctl.correct, ctl.total, ctl.score, st.lives), (1, 1, 3, 3));
+    expect((ctl.correct, ctl.total, ctl.score, st.lives), (1, 1, 1, 3));
     await run(t, 1);
     expect(st.q, 1);
     await settle(t);

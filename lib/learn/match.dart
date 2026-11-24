@@ -64,7 +64,8 @@ class MatchState extends LoopState<MatchGame> {
     pop.step(dt);
     if (wobbleT > 0 && (wobbleT -= dt) <= 0) wrong = null;
     if (hold > 0 && (hold -= dt) <= 0) {
-      if (++q >= n) return ctl.end();
+      if (q + 1 >= n) return ctl.end(); // q stays on the last round: it is still painted
+      q++;
       newRound();
     }
   }

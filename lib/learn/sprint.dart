@@ -61,7 +61,8 @@ class _SprintState extends LoopState<SprintGame> {
     bar = approach(bar, left / limit, 14, dt);
     if (leaving) {
       if (card.x < -cols) {
-        if (++q >= n) return ctl.end();
+        if (q + 1 >= n) return ctl.end(); // q stays on the last round: it is still painted
+        q++;
         newQuestion();
       }
       return;

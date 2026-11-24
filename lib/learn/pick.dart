@@ -64,7 +64,8 @@ class _PickState extends LoopState<PickGame> {
     if (hold > 0) {
       hold -= dt;
       if (hold <= 0) {
-        if (++q >= n) return ctl.end();
+        if (q + 1 >= n) return ctl.end(); // q stays on the last round: it is still painted
+        q++;
         newQuestion();
       }
       return;

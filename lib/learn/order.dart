@@ -69,7 +69,8 @@ class OrderState extends LoopState<OrderGame> {
     if (hold > 0) {
       hold -= dt;
       if (hold <= 0) {
-        if (++q >= n) return ctl.end();
+        if (q + 1 >= n) return ctl.end(); // q stays on the last round: it is still painted
+        q++;
         newRound();
       }
       return;
@@ -83,8 +84,7 @@ class OrderState extends LoopState<OrderGame> {
 
   void finish(bool ok) {
     result = ok ? 1 : -1;
-    // a point per item, plus the usual streak bonus (streak counts this answer)
-    ctl.answer(cur.qs, ok, at: Offset(24, slotsY + gridH / 2), points: items.length + (ctl.streak + 1) ~/ 3);
+    ctl.answer(cur.qs, ok, at: Offset(24, slotsY + gridH / 2));
     if (ok) {
       hop.kick(-22);
       hold = .7;

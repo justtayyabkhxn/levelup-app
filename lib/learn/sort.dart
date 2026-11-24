@@ -9,7 +9,9 @@ import 'ui.dart';
 
 /// Two labelled buckets at the bottom; 6 cards drop in one at a time. Tap or
 /// swipe a side to send the card there. A wrong side bounces the card back
-/// (a heart), then files it where it belongs. 3 hearts, 15s per round, down to 9s.
+/// (a heart), then files it where it belongs. A round with every card right
+/// first time is one right answer; any miss and it scores 0.
+/// 3 hearts, 15s per round, down to 9s.
 class SortGame extends GameWidget {
   final List<SortRound> rounds;
   const SortGame(super.ctl, this.rounds, {super.key});
@@ -27,6 +29,7 @@ class SortState extends LoopState<SortGame> {
   int q = 0, c = 0, lives = 3;
   int? side; // bucket the current card is flying to
   bool missed = false; // current card went the wrong way, or time ran out
+  bool dirty = false; // a card this round went the wrong way
   List<int> inBucket = [0, 0];
   Offset flyFrom = Offset.zero;
   Offset? _from; // pointer down, for tap vs swipe
@@ -49,6 +52,7 @@ class SortState extends LoopState<SortGame> {
     limit = limitFor(q);
     since = 0;
     c = 0;
+    dirty = false;
     inBucket = [0, 0];
     nextCard();
   }
@@ -82,7 +86,8 @@ class SortState extends LoopState<SortGame> {
     if (hold > 0) {
       hold -= dt;
       if (hold <= 0) {
-        if (++q >= n) return ctl.end();
+        if (q + 1 >= n) return ctl.end(); // q stays on the last round: it is still painted
+        q++;
         newRound();
       }
       return;
@@ -97,6 +102,7 @@ class SortState extends LoopState<SortGame> {
       inBucket[s]++;
       ctl.burst(bucketCenter(s), color: missed ? C.orange : C.blue, count: 8);
       if (++c >= cards.length) {
+        if (!dirty) ctl.answer(const [], true, at: bucketCenter(s) - const Offset(0, 4));
         hop.kick(-22);
         hold = .6;
         return;
@@ -136,10 +142,11 @@ class SortState extends LoopState<SortGame> {
     final right = cards[c].$2;
     if (s == right) {
       fly(s);
-      ctl.answer(qs, true, at: bucketCenter(s) - const Offset(0, 4));
+      ctl.log(qs, true); // scored with the round
+      ctl.bump();
       return;
     }
-    missed = true;
+    missed = dirty = true;
     bounceT = .6;
     wobble.kick(s == 0 ? -60 : 60);
     ctl.answer(qs, false, at: Offset(24, cardY + ch + 4), reveal: labels[right]);
