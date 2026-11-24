@@ -96,7 +96,6 @@ class _PlayScreenState extends State<PlayScreen> {
       _busy = true;
       _msg = null;
     });
-    Store.lastType = t.id;
     List<Round> rounds = [];
     String? msg;
     try {
@@ -109,6 +108,7 @@ class _PlayScreenState extends State<PlayScreen> {
     setState(() {
       _busy = false;
       _msg = msg;
+      if (msg == null) Store.lastType = t.id; // only a game that really opens
     });
     if (msg != null) return;
     await Navigator.push(context, PixelRoute((_) => GameShell(gameFor(_subject, t, rounds))));
@@ -202,6 +202,14 @@ class _PlayScreenState extends State<PlayScreen> {
               if (_msg != null) ...[
                 const SizedBox(height: 10),
                 Text(_msg!, style: pixelText(12, C.orange, false)),
+                if (cat == null) ...[
+                  // the catalog itself failed: the tiles cannot load without it
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: PixelButton('RETRY', key: const Key('retry'), size: 13, onTap: _choose),
+                  ),
+                ],
               ],
             ]),
           ),
@@ -227,7 +235,7 @@ class _PlayScreenState extends State<PlayScreen> {
                   icon: t.icon,
                   light: i.isEven,
                   selected: t.id == Store.lastType,
-                  onTap: on && !_busy ? () => _play(t) : null,
+                  onTap: on ? () => _play(t) : null, // _play ignores taps while one loads
                 );
               },
             ),

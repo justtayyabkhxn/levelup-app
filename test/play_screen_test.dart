@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pixel_arcade/api.dart';
@@ -12,12 +14,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 class FakeApi extends Api {
   final catalogs = <String>[]; // subject:topic
   final roundCalls = <String>[];
-  Object? roundsError;
+  Object? roundsError, catalogError;
+  Completer<void>? roundsGate; // holds rounds() open while set
   RunSubmit? run;
 
   @override
   Future<Catalog> catalog(String subject, {String topic = 'all'}) async {
     catalogs.add('$subject:$topic');
+    if (catalogError != null) throw catalogError!;
     return Catalog(
       subject == 'science'
           ? const [CatalogTopic('plants', 'Plants', 12)]
@@ -32,6 +36,7 @@ class FakeApi extends Api {
   @override
   Future<List<Round>> rounds(String subject, String topic, String type) async {
     roundCalls.add('$subject:$topic:$type');
+    await roundsGate?.future;
     if (roundsError == 'empty') return [];
     if (roundsError != null) throw roundsError!;
     return [
@@ -121,9 +126,12 @@ void main() {
     };
     expect(types.map((t) => t.id), own.keys);
     for (final t in types) {
-      expect(t.build(GameCtl(faceAt(0)), [own[t.id]!]), isA<GameWidget>(), reason: t.id);
+      final (a, b) = (GameCtl(faceAt(0)), GameCtl(faceAt(0)));
+      expect(t.build(a, [own[t.id]!]), isA<GameWidget>(), reason: t.id);
       final other = t.id == 'spell' ? own['sort']! : own['spell']!;
-      expect(() => t.build(GameCtl(faceAt(0)), [other]), throwsA(isA<TypeError>()), reason: t.id);
+      expect(() => t.build(b, [other]), throwsA(isA<TypeError>()), reason: t.id);
+      a.dispose();
+      b.dispose();
     }
   });
 
@@ -141,6 +149,39 @@ void main() {
       expect(find.text(copy), findsOneWidget);
     }
     expect(api.roundCalls, List.filled(3, 'science:all:sprint'));
+    expect(Store.lastType, isNull); // no game opened: nothing remembered
+  });
+
+  testWidgets('tiles keep their look while a game loads, and a second tap is ignored', (t) async {
+    final api = await boot(t, prefs: {'lastSubject': 'science'});
+    api.roundsGate = Completer();
+    await t.tap(find.text('SPRINT'));
+    await t.pump();
+    expect(t.widget<PlayTile>(find.byKey(const Key('type-pop'))).onTap, isNotNull); // not greyed
+    await t.tap(find.text('POP'));
+    await t.pump();
+    expect(api.roundCalls, ['science:all:sprint']);
+    api.roundsGate!.complete();
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byType(GameShell), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a catalog that fails with no cache offers RETRY', (t) async {
+    final api = await boot(t);
+    api.catalogError = const ApiError(0, 'offline');
+    await t.tap(find.byKey(const Key('subject')));
+    await t.pumpAndSettle();
+    await t.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('GK')));
+    await t.pumpAndSettle();
+    expect(find.text('Connect to the internet once to download questions'), findsOneWidget);
+    api.catalogError = null;
+    await t.tap(find.text('RETRY'));
+    await t.pump();
+    expect(api.catalogs, ['maths:all', 'gk:all', 'gk:all']);
+    expect(find.text('RETRY'), findsNothing);
+    expect(find.text('NEW'), findsNWidgets(3)); // tiles loaded
   });
 
   testWidgets('Sprint plays SprintRounds and posts science:sprint', (t) async {
