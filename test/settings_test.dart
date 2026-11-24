@@ -49,6 +49,19 @@ void main() {
     expect(a.log, contains('start:home:0.6'));
   });
 
+  test('a track that failed to start is retried by the next music() call', () async {
+    SharedPreferences.setMockInitialValues({});
+    await Store.init();
+    final a = FakeAudio();
+    Sfx.useBackend(a);
+    Sfx.music('home');
+    Sfx.music('home');
+    expect(a.log.where((l) => l.startsWith('start')), ['start:home:0.6']); // already playing
+    Sfx.musicFailed('home'); // what the backend reports when the load throws
+    Sfx.music('home');
+    expect(a.log.where((l) => l.startsWith('start')), ['start:home:0.6', 'start:home:0.6']);
+  });
+
   test('sfx volume scales effects; music volume applies live', () async {
     SharedPreferences.setMockInitialValues({});
     await Store.init();

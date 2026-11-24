@@ -326,8 +326,10 @@ class Api {
     return v;
   }
 
-  /// Worth keeping and retrying later: server hiccups, not a bad request.
+  /// Worth keeping and retrying later: server hiccups, not a bad request. A
+  /// body that is not our JSON (captive-portal HTML, a redirect page) too.
   static bool _retryable(ApiError e) =>
+      e.code == 'bad_response' ||
       e.status == 401 || e.status == 408 || e.status == 429 || e.status >= 500;
 
   Future<RunResult> submitRun(RunSubmit run) async {
@@ -346,7 +348,7 @@ class Api {
 
   /// Posts queued runs one by one (same runId, so the server dedupes) and
   /// saves the queue after each, so a kill mid-flush loses nothing. Stops at
-  /// the first retryable failure (network, 401, 408, 429, 5xx); other 4xx runs
+  /// the first retryable failure (network, 401, 408, 429, 5xx, bad_response); other 4xx runs
   /// are dropped.
   Future<void> flushQueue() async {
     final q = Store.peekQueue();

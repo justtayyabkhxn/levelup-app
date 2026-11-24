@@ -147,6 +147,28 @@ void main() {
     expect(ids(), [r.runId]);
   });
 
+  test('an HTML 200 (captive portal) to POST /runs keeps the run queued, also on flush', () async {
+    final portal = Api(client: MockClient((_) async => http.Response('<html>Sign in to Wi-Fi</html>', 200)));
+    final r = RunSubmit(game: 'sums', score: 9, correct: 8, total: 10, durationMs: 1);
+    expect((await portal.submitRun(r)).coinsEarned, 18); // the local estimate
+    expect(ids(), [r.runId]);
+    await portal.flushQueue();
+    expect(ids(), [r.runId]);
+  });
+
+  test('429 slow_down keeps runs queued: submit queues, flush stops and keeps them', () async {
+    final r = RunSubmit(game: 'sums', score: 9, correct: 8, total: 10, durationMs: 1);
+    final limited = Api(
+        client: MockClient((_) async => http.Response(jsonEncode({'error': 'slow_down'}), 429)));
+    await limited.submitRun(r);
+    expect(ids(), [r.runId]);
+    queue3();
+    final seen = <List>[];
+    await statusFor({r.runId: 429}, seen).flushQueue();
+    expect(seen.length, 1); // stopped at the first 429
+    expect(ids(), [r.runId, 'r1', 'r2', 'r3']);
+  });
+
   test('submitRun on 400 rethrows and does not queue', () async {
     final r = RunSubmit(game: 'sums', score: 9, correct: 8, total: 10, durationMs: 1);
     await expectLater(statusFor({r.runId: 400}).submitRun(r), throwsA(isA<ApiError>()));

@@ -43,18 +43,23 @@ class _SoLoudBackend implements AudioBackend {
   void startMusic(String track, double vol) {
     _starting = track;
     _vol = vol;
-    _tracks
-        .putIfAbsent(track, () => _s.loadAsset('assets/music/$track.wav'))
-        .then((src) {
+    _start(track);
+  }
+
+  Future<void> _start(String track) async {
+    try {
+      final src = await _tracks.putIfAbsent(track, () => _s.loadAsset('assets/music/$track.wav'));
       if (_starting != track) return; // stopped or replaced while loading
       _starting = null;
       final h = _s.play(src, volume: 0, looping: true, paused: _paused);
       _s.fadeVolume(h, _vol, const Duration(milliseconds: 900));
       _music = h;
-    }, onError: (Object e) {
+    } catch (e) {
       _tracks.remove(track);
+      if (_starting == track) _starting = null;
       debugPrint('music $track failed: $e');
-    });
+      Sfx.musicFailed(track);
+    }
   }
 
   @override
@@ -140,6 +145,11 @@ class Sfx {
     _b.stopMusic(fade: t != null);
     _playing = t;
     if (t != null) _b.startMusic(t, Store.musicVol);
+  }
+
+  /// The backend could not start [track]: forget it, so the next [music] call retries.
+  static void musicFailed(String track) {
+    if (_playing == track) _playing = null;
   }
 
   static void setMusicVolume(double v) {

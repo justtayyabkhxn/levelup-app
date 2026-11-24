@@ -77,9 +77,10 @@ class Store {
     return true;
   }
 
-  /// Older versions kept one `best_<game>` per phone: they belong to the student
-  /// signed in when this version first starts (signed out: they stay unused;
-  /// the server still has every submitted best).
+  /// Older versions kept one unscoped `best_<game>` per phone. [init] gives any
+  /// that remain to whichever student is signed in at that start, so the first
+  /// start with any profile takes them all. While nobody is signed in they wait
+  /// (unread) for that start.
   static void _adoptOldBests(String student) {
     for (final k in _p.getKeys().where((k) => k.startsWith('best_')).toList()) {
       final to = _bestKey(student, k.substring(5));
