@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui' show SemanticsAction, Tristate;
 
 import 'package:flutter/material.dart';
@@ -67,8 +68,16 @@ void main() {
     Store.soundOn = false;
     Store.musicVol = .3;
     Store.sfxVol = .9;
+    await pumpEventQueue(); // let the writes reach the platform store
+    SharedPreferences.resetStatic(); // drop the cached instance: read what was really saved
     await Store.init();
     expect((Store.soundOn, Store.musicVol, Store.sfxVol), (false, .3, .9));
+  });
+
+  test('the version shown in Settings matches pubspec.yaml', () {
+    final m = RegExp(r'^version:\s*([^+\s]+)', multiLine: true)
+        .firstMatch(File('pubspec.yaml').readAsStringSync());
+    expect(appVersion, m!.group(1));
   });
 
   test('old sound/music bools migrate', () async {
@@ -96,6 +105,32 @@ void main() {
     t.semantics.performAction(find.semantics.byLabel('MUSIC'), SemanticsAction.increase);
     expect(Store.musicVol, closeTo(.7, 1e-9));
     expect(t.getSemantics(find.bySemanticsLabel('SOUND')).flagsCollection.isToggled, Tristate.isTrue);
+    sem.dispose();
+  });
+
+  testWidgets('screen-reader taps work on Back, SOUND and HAPTICS', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    await Store.init();
+    Sfx.useBackend(FakeAudio());
+    final sem = t.ensureSemantics();
+    await t.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (c) => TextButton(
+            onPressed: () => Navigator.push(c, MaterialPageRoute(builder: (_) => const SettingsPage())),
+            child: const Text('open')),
+      ),
+    ));
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+    t.semantics.tap(find.semantics.byLabel('SOUND'));
+    await t.pump();
+    expect(Store.soundOn, isFalse);
+    t.semantics.tap(find.semantics.byLabel('HAPTICS'));
+    await t.pump();
+    expect(Store.haptics, isFalse);
+    t.semantics.tap(find.semantics.byLabel('Back'));
+    await t.pumpAndSettle();
+    expect(find.byType(SettingsPage), findsNothing);
     sem.dispose();
   });
 }

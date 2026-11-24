@@ -226,6 +226,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
                   button: true,
                   label: 'Settings',
                   excludeSemantics: true,
+                  onTap: () => _open(const SettingsPage()),
                   child: GestureDetector(
                     onTap: () => _open(const SettingsPage()),
                     behavior: HitTestBehavior.opaque,

@@ -81,6 +81,9 @@ void main() {
     final gear = find.bySemanticsLabel('Settings');
     expect(t.getSize(gear), const Size(48, 48));
     expect(t.getSemantics(gear).flagsCollection.isButton, isTrue);
+    t.semantics.tap(find.semantics.byLabel('Settings')); // screen-reader double-tap
+    await t.pumpAndSettle();
+    expect(find.text('SETTINGS'), findsOneWidget);
     sem.dispose();
   });
 

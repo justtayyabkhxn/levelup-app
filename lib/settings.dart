@@ -5,7 +5,7 @@ import 'pixel.dart';
 import 'sound.dart';
 import 'store.dart';
 
-/// Shown in Settings; keep in step with pubspec.yaml.
+/// Shown in Settings; a test fails if it drifts from pubspec.yaml.
 const appVersion = '1.0.0';
 
 class SettingsPage extends StatefulWidget {
@@ -30,6 +30,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 button: true,
                 label: 'Back',
                 excludeSemantics: true,
+                onTap: () => Navigator.pop(context),
                 child: GestureDetector(
                   onTap: () => Navigator.pop(context),
                   behavior: HitTestBehavior.opaque,
@@ -76,6 +77,7 @@ class _Switch extends StatelessWidget {
         container: true,
         toggled: on,
         excludeSemantics: true,
+        onTap: () => onChanged(!on),
         child: GestureDetector(
           onTap: () => onChanged(!on),
           behavior: HitTestBehavior.opaque,
