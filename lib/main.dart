@@ -4,9 +4,9 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'games.dart';
 import 'api.dart';
-import 'kit.dart';
+import 'learn/play_screen.dart';
+import 'learn/types.dart';
 import 'onboarding.dart';
 import 'pixel.dart';
 import 'save_progress.dart';
@@ -71,7 +71,6 @@ class Home extends StatefulWidget {
   State<Home> createState() => _HomeState();
 }
 
-const _subjects = [('maths', 'MATHS'), ('english', 'ENGLISH'), ('science', 'SCIENCE'), ('gk', 'GK')];
 
 class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
   late final _enter =
@@ -152,7 +151,6 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final prof = Store.profile;
-    var n = 0; // tile index across sections, for the entrance stagger
     return Scaffold(
       body: SafeArea(
         child: CustomScrollView(slivers: [
@@ -225,40 +223,41 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
               ),
             ),
           ),
-          for (final (id, label) in _subjects) ...[
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              sliver: SliverToBoxAdapter(child: Text(label, style: pixelText(16, C.orange))),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            sliver: SliverToBoxAdapter(
+              child: PixelButton('PLAY', key: const Key('play'), size: 22,
+                  onTap: () => _open(const PlayScreen())),
             ),
-            Builder(builder: (_) {
-              final list = games.where((g) => g.subject == id).toList();
-              final start = n;
-              n += list.length;
-              return SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                sliver: SliverGrid.builder(
-                  itemCount: list.length,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2, mainAxisSpacing: 12, crossAxisSpacing: 12, childAspectRatio: .86),
-                  itemBuilder: (_, i) {
-                    final a = CurvedAnimation(
-                        parent: _enter,
-                        curve: Interval(min((start + i) * .04, .6), min((start + i) * .04 + .4, 1),
-                            curve: Curves.easeOutBack));
-                    return AnimatedBuilder(
-                      animation: a,
-                      builder: (_, child) => Opacity(
-                        opacity: a.value.clamp(0, 1),
-                        child: Transform.translate(offset: Offset(0, (1 - a.value) * 40), child: child),
-                      ),
-                      child: GameTile(list[i], light: (i + start) % 2 == 0,
-                          onTap: () => _open(GameShell(list[i]))),
-                    );
-                  },
-                ),
-              );
-            }),
-          ],
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            sliver: SliverGrid.builder(
+              itemCount: subjects.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2, mainAxisSpacing: 12, crossAxisSpacing: 12, childAspectRatio: .86),
+              itemBuilder: (_, i) {
+                final (id, label) = subjects[i];
+                final a = CurvedAnimation(
+                    parent: _enter,
+                    curve: Interval(min(i * .04, .6), min(i * .04 + .4, 1), curve: Curves.easeOutBack));
+                return AnimatedBuilder(
+                  animation: a,
+                  builder: (_, child) => Opacity(
+                    opacity: a.value.clamp(0, 1),
+                    child: Transform.translate(offset: Offset(0, (1 - a.value) * 40), child: child),
+                  ),
+                  child: PlayTile(
+                      name: label,
+                      sub: 'TAP TO PLAY',
+                      icon: subjectIcons[id]!,
+                      light: i.isEven,
+                      onTap: () => _open(PlayScreen(subject: id))),
+                );
+              },
+            ),
+          ),
+          const SliverToBoxAdapter(child: SizedBox(height: 16)),
         ]),
       ),
     );
@@ -432,57 +431,6 @@ class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
       animation: _c,
       builder: (_, c) => Transform.scale(scale: 1 + _c.value * .08, child: c),
       child: widget.child);
-}
-
-class GameTile extends StatefulWidget {
-  final GameInfo info;
-  final bool light;
-  final VoidCallback onTap;
-  const GameTile(this.info, {super.key, required this.light, required this.onTap});
-  @override
-  State<GameTile> createState() => _GameTileState();
-}
-
-class _GameTileState extends State<GameTile> {
-  bool _down = false;
-  @override
-  Widget build(BuildContext context) {
-    final light = widget.light;
-    final best = Store.best(widget.info.id);
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _down = true),
-      onTapCancel: () => setState(() => _down = false),
-      onTapUp: (_) {
-        setState(() => _down = false);
-        widget.onTap();
-      },
-      child: AnimatedScale(
-        scale: _down ? .94 : 1,
-        duration: const Duration(milliseconds: 90),
-        child: Container(
-          color: light ? C.white : C.orange,
-          padding: const EdgeInsets.all(12),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(
-              child: Center(
-                child: AnimatedSlide(
-                  offset: Offset(0, _down ? .06 : 0),
-                  duration: const Duration(milliseconds: 90),
-                  child: LayoutBuilder(
-                    builder: (_, bc) => PixelArt(widget.info.icon,
-                        size: min(bc.maxWidth, bc.maxHeight) * .58, invert: !light, fps: 3),
-                  ),
-                ),
-              ),
-            ),
-            Text(widget.info.name.toUpperCase(), style: pixelText(15, C.ink)),
-            const SizedBox(height: 2),
-            Text(best > 0 ? 'BEST $best' : 'NEW', style: pixelText(10, light ? C.orange : C.white, false)),
-          ]),
-        ),
-      ),
-    );
-  }
 }
 
 // ---------------------------------------------------------------- faces

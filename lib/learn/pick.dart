@@ -4,13 +4,13 @@ import 'package:flutter/material.dart';
 
 import '../kit.dart';
 import '../pixel.dart';
-import 'question.dart';
+import 'rounds.dart';
 import 'ui.dart';
 
 /// Prompt card + four option tiles. 10s per question (down to 5s), 3 hearts.
 class PickGame extends GameWidget {
-  final List<Question> questions;
-  const PickGame(super.ctl, this.questions, {super.key});
+  final List<QuizRound> rounds;
+  const PickGame(super.ctl, this.rounds, {super.key});
   @override
   State<PickGame> createState() => _PickState();
 }
@@ -19,9 +19,9 @@ class _PickState extends LoopState<PickGame> {
   static const cols = 48, cardY = 7.0, cardH = 16.0, tileW = 19.0, tileH = 14.0;
   double rows = 0, limit = 10, left = 10, bar = 1, hold = 0, since = 0;
   int q = 0, lives = 3, chosen = -2; // -2 none yet, -1 timed out
-  late final int n = runLength(widget.questions);
-  Question get cur => widget.questions[q];
-  List<String> get opts => cur.options ?? const [];
+  late final int n = runLength(widget.rounds);
+  QuizRound get cur => widget.rounds[q];
+  List<String> get opts => cur.options;
   int get rightIdx => opts.indexOf(cur.answer);
   final pop = [for (var i = 0; i < 4; i++) Spring(0, k: 380, d: 20)];
   final cardPop = Spring(0, k: 380, d: 22);
@@ -80,7 +80,7 @@ class _PickState extends LoopState<PickGame> {
     if (ctl.over || hold > 0 || rows == 0) return;
     chosen = i;
     final ok = i >= 0 && opts[i] == cur.answer;
-    ctl.answer(cur, ok, at: Offset(24, cardY + cardH + 2));
+    ctl.answer(cur.qs, ok, at: Offset(24, cardY + cardH + 2), reveal: cur.answer);
     if (ok) {
       pop[i].kick(14);
       bob.kick(-18);
@@ -154,7 +154,7 @@ class _PickState extends LoopState<PickGame> {
           }
           if (showRight && chosen != -2 && opts.isNotEmpty && !(chosen >= 0 && opts[chosen] == cur.answer)) {
             final y = cardY + cardH + 1.5;
-            missNote(p, cur, y, gridY - y - 1);
+            missNote(p, cur.answer, cur.explanation, y, gridY - y - 1);
           }
         },
       );

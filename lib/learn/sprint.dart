@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../kit.dart';
 import '../pixel.dart';
-import 'question.dart';
+import 'rounds.dart';
 import 'ui.dart';
 
 final _check = Sprite.rows(
@@ -12,10 +12,10 @@ final _check = Sprite.rows(
 final _cross = Sprite.rows(['ww...ww', 'www.www', '.wwwww.', '..www..', '.wwwww.', 'www.www', 'ww...ww']);
 
 /// Is the statement right or wrong? Answer before the bar runs out.
-/// The Sums mechanic, driven by true/false questions.
+/// The Sums mechanic, driven by true/false rounds.
 class SprintGame extends GameWidget {
-  final List<Question> questions;
-  const SprintGame(super.ctl, this.questions, {super.key});
+  final List<SprintRound> rounds;
+  const SprintGame(super.ctl, this.rounds, {super.key});
   @override
   State<SprintGame> createState() => _SprintState();
 }
@@ -26,9 +26,9 @@ class _SprintState extends LoopState<SprintGame> {
   int q = 0;
   int verdict = 0; // 1 right, -1 wrong
   bool leaving = false;
-  late final int n = runLength(widget.questions);
-  Question get cur => widget.questions[q];
-  bool get truth => cur.answer.trim().toLowerCase() == 'true';
+  late final int n = runLength(widget.rounds);
+  SprintRound get cur => widget.rounds[q];
+  bool get truth => cur.truth;
   final card = Spring(56, k: 260, d: 22); // card x offset: slides with a soft overshoot
   final press = [Spring(0, k: 500, d: 30), Spring(0, k: 500, d: 30)];
   final squash = Spring(1, k: 520, d: 20);
@@ -76,7 +76,7 @@ class _SprintState extends LoopState<SprintGame> {
   void miss() {
     verdict = -1;
     react = 1;
-    ctl.answer(cur, false, at: const Offset(24, cardY + cardH + 8), pop: false); // missNote shows it
+    ctl.answer(cur.qs, false, at: const Offset(24, cardY + cardH + 8)); // missNote shows it
     ctl.end(delayMs: 1400); // leave the answer + explanation on screen
   }
 
@@ -85,7 +85,7 @@ class _SprintState extends LoopState<SprintGame> {
     press[said ? 0 : 1].x = 1;
     if (said != truth) return miss();
     const at = Offset(24, cardY + cardH / 2);
-    ctl.answer(cur, true, at: at);
+    ctl.answer(cur.qs, true, at: at);
     if (ctl.streak % 3 == 0) ctl.popText(at - const Offset(0, 6), 'STREAK ${ctl.streak}', C.blue);
     squash.x = 1.3;
     react = .5;
@@ -138,7 +138,7 @@ class _SprintState extends LoopState<SprintGame> {
           fitText(p, cur.prompt, cx + 1.5, cardY + .8, cardW - 3, cardH - 1.6,
               maxSize: cur.prompt.length < 16 ? 4.5 : 3, color: fg);
           if (ctl.over && verdict == -1) {
-            missNote(p, cur, cardY + cardH + 1.5, by - cardY - cardH - 3);
+            missNote(p, truth ? 'TRUE' : 'FALSE', cur.explanation, cardY + cardH + 1.5, by - cardY - cardH - 3);
           }
 
           // RIGHT / WRONG buttons

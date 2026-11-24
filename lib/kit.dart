@@ -11,7 +11,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
-import 'learn/question.dart';
+import 'learn/rounds.dart';
 import 'pixel.dart';
 import 'sound.dart';
 import 'store.dart';
@@ -84,11 +84,14 @@ class GameCtl extends ChangeNotifier {
   final answers = <Map<String, dynamic>>[];
   int correct = 0, total = 0, streak = 0;
 
-  /// Records an answer. Right: +1 point plus 1 more per 3 in a row. Wrong: hit + the
-  /// right answer pops up at [at] (cells).
-  void answer(Question q, bool ok, {Offset at = const Offset(24, 20), bool pop = true}) {
+  /// Records a round's answer for each of its source questions ([qs]). Right: +1
+  /// point plus 1 more per 3 in a row. Wrong: hit, and [reveal] (the right
+  /// answer) pops up at [at] (cells).
+  void answer(List<Qref> qs, bool ok, {Offset at = const Offset(24, 20), String? reveal}) {
     total++;
-    answers.add({'q': q.id, 'topic': q.topic, 'ok': ok});
+    for (final q in qs) {
+      if (answers.length < 50) answers.add({'q': q.q, 'topic': q.topic, 'ok': ok}); // server cap
+    }
     if (ok) {
       correct++;
       streak++;
@@ -97,7 +100,7 @@ class GameCtl extends ChangeNotifier {
     } else {
       streak = 0;
       hit();
-      if (pop) popText(at, q.answer, C.orange);
+      if (reveal != null) popText(at, reveal, C.orange);
     }
   }
 
@@ -458,7 +461,7 @@ class _GameShellState extends State<GameShell> with SingleTickerProviderStateMix
     super.initState();
     _newCtl();
     _fx = createTicker(_tickFx)..start();
-    Sfx.music('game');
+    Sfx.music(widget.info.subject.isEmpty ? 'game' : widget.info.subject);
   }
 
   final _fxTick = ValueNotifier<int>(0); // repaints particles/shake without rebuilding

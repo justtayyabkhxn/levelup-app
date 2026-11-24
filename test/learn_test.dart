@@ -2,28 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pixel_arcade/api.dart';
 import 'package:pixel_arcade/kit.dart';
-import 'package:pixel_arcade/learn/catalog.dart';
 import 'package:pixel_arcade/learn/pick.dart';
-import 'package:pixel_arcade/learn/question.dart';
+import 'package:pixel_arcade/learn/rounds.dart';
+import 'package:pixel_arcade/learn/types.dart';
 import 'package:pixel_arcade/learn/spell.dart';
-import 'package:pixel_arcade/learn/ui.dart';
 import 'package:pixel_arcade/learn/sprint.dart';
 import 'package:pixel_arcade/pixel.dart';
 import 'package:pixel_arcade/store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeApi extends Api {
-  final List<Question> qs;
-  final Object? error;
   RunSubmit? run;
   int submits = 0;
-  FakeApi(this.qs, {this.error});
-  @override
-  Future<List<Question>> questions(String game) async {
-    if (error != null) throw error!;
-    return qs;
-  }
-
   @override
   Future<RunResult> submitRun(RunSubmit r) async {
     run = r;
@@ -32,12 +22,13 @@ class FakeApi extends Api {
   }
 }
 
-Question tf(int i, bool v) => Question(
-    id: 't$i', kind: 'tf', prompt: '$i + 1 = ${v ? i + 1 : i + 2}', answer: '$v', topic: 'add');
-const mcq = Question(
-    id: 'm', kind: 'mcq', prompt: 'Pick b', options: ['a', 'b', 'c', 'd'], answer: 'b',
-    topic: 'letters', explanation: 'b is right');
-const spell = Question(id: 's', kind: 'spell', prompt: 'A pet that purrs', answer: 'cat', topic: 'pets');
+SprintRound tf(int i, bool v) =>
+    SprintRound('$i + 1 = ${v ? i + 1 : i + 2}', v, [Qref('t$i', 'add')], null);
+const mcq = QuizRound('Pick b', ['a', 'b', 'c', 'd'], 'b', [Qref('m', 'letters')], 'b is right');
+const spell = SpellRound('A pet that purrs', 'cat', [Qref('s', 'pets')], null);
+
+/// The shell for maths Sprint over [rounds] (shuffled per run).
+GameInfo sprint(List<Round> rounds) => gameFor('maths', types.first, rounds);
 
 const view = Size(400, 800);
 const cs = 400 / 48;
@@ -128,14 +119,14 @@ void main() {
   });
 
   testWidgets('game over submits correct, total and answers with topics', (t) async {
-    final api = FakeApi([tf(1, true), tf(2, true), tf(3, true)]);
+    final api = FakeApi();
     Api.i = api;
     SharedPreferences.setMockInitialValues({});
     await Store.init();
     t.view.physicalSize = view;
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    await t.pumpWidget(MaterialApp(home: GameShell(games.first)));
+    await t.pumpWidget(MaterialApp(home: GameShell(sprint([tf(1, true), tf(2, true)]))));
     await t.tap(find.text('TAP TO START'));
     await run(t, .5);
     final r = t.getRect(find.byType(PixelStage));
@@ -144,23 +135,23 @@ void main() {
     await t.tapAt(r.bottomRight + const Offset(-30, -20)); // WRONG on a true item
     await run(t, 3);
     final sub = api.run!;
-    expect((sub.game, sub.correct, sub.total, sub.score), ('sums', 1, 2, 1));
-    expect(sub.answers.map((a) => (a['q'], a['topic'], a['ok'])),
-        [('t1', 'add', true), ('t2', 'add', false)]);
+    expect((sub.game, sub.correct, sub.total, sub.score), ('maths:sprint', 1, 2, 1));
+    expect(sub.answers.map((a) => (a['topic'], a['ok'])), [('add', true), ('add', false)]);
+    expect(sub.answers.map((a) => a['q']).toSet(), {'t1', 't2'}); // rounds are shuffled per run
     expect(Store.coins.value, 7); // the server's coinsEarned
     await t.pump(const Duration(seconds: 2));
     await t.pumpWidget(const SizedBox());
   });
 
   testWidgets('leaving during the end delay still submits exactly once', (t) async {
-    final api = FakeApi([tf(1, true), tf(2, true)]);
+    final api = FakeApi();
     Api.i = api;
     SharedPreferences.setMockInitialValues({});
     await Store.init();
     t.view.physicalSize = view;
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    await t.pumpWidget(MaterialApp(home: GameShell(games.first)));
+    await t.pumpWidget(MaterialApp(home: GameShell(sprint([tf(1, true), tf(2, true)]))));
     await t.tap(find.text('TAP TO START'));
     await run(t, .5);
     final r = t.getRect(find.byType(PixelStage));
@@ -170,16 +161,5 @@ void main() {
     await t.pumpWidget(const SizedBox()); // kid leaves the screen
     await t.pump(const Duration(seconds: 3));
     expect(api.submits, 1);
-  });
-
-  testWidgets('offline with no cache: message, no score, nothing submitted', (t) async {
-    final api = FakeApi([], error: const ApiError(0, 'offline'));
-    Api.i = api;
-    final ctl = newCtl();
-    await boot(t, LearnGame(ctl, 'sums', SprintGame.new));
-    await t.pump();
-    expect(ctl.over, true);
-    expect(ctl.score, 0);
-    await settle(t);
   });
 }

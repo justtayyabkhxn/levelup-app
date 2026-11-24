@@ -1,59 +1,11 @@
-// Shared bits of the learning engines: question loading, wrapped text, hearts.
+// Shared bits of the learning engines: wrapped text, hearts, miss note.
 import 'dart:math';
 
 import 'package:flutter/material.dart';
 
-import '../api.dart';
 import '../kit.dart';
 import '../pixel.dart';
-import 'question.dart';
-
-/// Loads the game's questions through [Api.i], then hands them to [engine].
-class LearnGame extends GameWidget {
-  final String id;
-  final Widget Function(GameCtl ctl, List<Question> qs) engine;
-  const LearnGame(super.ctl, this.id, this.engine, {super.key});
-  @override
-  State<LearnGame> createState() => _LearnGameState();
-}
-
-class _LearnGameState extends State<LearnGame> {
-  List<Question>? qs;
-  String? error;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final list = await Api.i.questions(widget.id);
-      if (list.isEmpty) throw const ApiError(0, 'offline');
-      if (mounted) setState(() => qs = list);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => error = e is ApiError && e.status == 0
-          ? 'Connect to the internet once to download questions'
-          : 'Could not load questions. Try again later.');
-      widget.ctl.end(delayMs: 2200); // no score; the shell shows game over
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final q = qs;
-    if (q != null) return widget.engine(widget.ctl, q);
-    final msg = error ?? 'Loading questions…';
-    return PixelStage(
-      ctl: widget.ctl,
-      cols: 48,
-      paint: (p) => fitText(p, msg, 4, p.rows / 2 - 8, 40, 16,
-          maxSize: 2.4, color: error == null ? C.white : C.orange),
-    );
-  }
-}
+import 'rounds.dart';
 
 final _heart =
     Sprite.rows(['.oo.oo.', 'ooooooo', 'ooooooo', '.ooooo.', '..ooo..', '...o...']);
@@ -94,12 +46,10 @@ void fitText(Px p, String s, double x, double y, double w, double h,
 }
 
 /// "ANSWER: x" plus the explanation, shown for a moment after a miss.
-void missNote(Px p, Question q, double y, double h) {
-  final e = q.explanation;
-  fitText(p, e == null || e.isEmpty ? 'ANSWER: ${q.answer}' : 'ANSWER: ${q.answer}\n$e', 3, y,
-      42, h,
+void missNote(Px p, String answer, String? e, double y, double h) {
+  fitText(p, e == null || e.isEmpty ? 'ANSWER: $answer' : 'ANSWER: $answer\n$e', 3, y, 42, h,
       maxSize: 1.8, color: C.orange);
 }
 
-/// Questions per run: 20, or fewer if the server sent fewer.
-int runLength(List<Question> qs) => min(20, qs.length);
+/// Rounds per run: 20, or fewer if the server sent fewer.
+int runLength(List<Round> rounds) => min(20, rounds.length);

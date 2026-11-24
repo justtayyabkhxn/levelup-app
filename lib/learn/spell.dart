@@ -4,14 +4,14 @@ import 'package:flutter/material.dart';
 
 import '../kit.dart';
 import '../pixel.dart';
-import 'question.dart';
+import 'rounds.dart';
 import 'ui.dart';
 
 /// Clue on top; tap letter tiles to fill the slots, tap a filled slot to take
 /// the letter back. 3 hearts, 20s per word.
 class SpellGame extends GameWidget {
-  final List<Question> questions;
-  const SpellGame(super.ctl, this.questions, {super.key});
+  final List<SpellRound> rounds;
+  const SpellGame(super.ctl, this.rounds, {super.key});
   @override
   State<SpellGame> createState() => SpellState();
 }
@@ -21,8 +21,8 @@ class SpellState extends LoopState<SpellGame> {
   static const tw = 6.4, th = 7.0, gap = 1.2;
   double rows = 0, limit = 20, left = 20, bar = 1, hold = 0, since = 0;
   int q = 0, lives = 3;
-  late final int n = runLength(widget.questions);
-  Question get cur => widget.questions[q];
+  late final int n = runLength(widget.rounds);
+  SpellRound get cur => widget.rounds[q];
   String get word => cur.answer.trim().toLowerCase();
 
   /// Letter tiles for this word (answer letters + 3 distractors, shuffled).
@@ -93,7 +93,7 @@ class SpellState extends LoopState<SpellGame> {
 
   void finish(bool ok) {
     result = ok ? 1 : -1;
-    ctl.answer(cur, ok, at: Offset(24, slotY + slotW * 1.2 + 3));
+    ctl.answer(cur.qs, ok, at: Offset(24, slotY + slotW * 1.2 + 3), reveal: cur.answer);
     if (ok) {
       hop.kick(-22);
       hold = .7;
@@ -154,7 +154,7 @@ class SpellState extends LoopState<SpellGame> {
           final s = pop.x.clamp(0.0, 1.3);
           p.rectScaled(4.6, cardY + .6, 40, cardH, s, C.orange);
           p.rectScaled(4, cardY, 40, cardH, s, C.white);
-          if (s > .8) fitText(p, cur.prompt, 5.5, cardY + .8, 37, cardH - 1.6, maxSize: 3, color: C.ink);
+          if (s > .8) fitText(p, cur.clue, 5.5, cardY + .8, 37, cardH - 1.6, maxSize: 3, color: C.ink);
 
           // slots
           final sh = slotW * 1.25;
@@ -170,7 +170,7 @@ class SpellState extends LoopState<SpellGame> {
             }
           }
           if (result == -1) {
-            missNote(p, cur, slotY + sh + 2, tilesY - slotY - sh - 3);
+            missNote(p, word, cur.explanation, slotY + sh + 2, tilesY - slotY - sh - 3);
           }
 
           // letter tiles
