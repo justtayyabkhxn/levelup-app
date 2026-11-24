@@ -227,4 +227,22 @@ void main() {
     expect(takenEmailCopy('Aarav'), "This email is used by Aarav's account.");
     expect(takenEmailCopy(null), 'This email already has a LevelUp account');
   });
+
+  test('best = max of this phone, the server and the phase 1 game it replaced', () async {
+    SharedPreferences.setMockInitialValues({'best_maths:quiz': 4, 'best_true-false': 9});
+    await Store.init();
+    expect(Store.best('maths:quiz'), 4); // no profile yet: local only
+    Store.profile = Profile.fromJson({
+      ...student(4),
+      'bests': {'maths:quiz': 7, 'sums': 12, 'english:quiz': 3, 'fill-gap': 2},
+    });
+    expect(Store.best('maths:quiz'), 7); // server beats local
+    expect(Store.best('maths:sprint'), 12); // server legacy sums
+    expect(Store.best('science:sprint'), 9); // local legacy true-false
+    expect(Store.best('english:quiz'), 3);
+    expect(Store.best('gk:quiz'), 0);
+    expect(Store.record('maths:sprint', 12), isFalse); // not a new best: the server already has 12
+    expect(Store.record('maths:sprint', 13), isTrue);
+    expect(Store.best('maths:sprint'), 13);
+  });
 }

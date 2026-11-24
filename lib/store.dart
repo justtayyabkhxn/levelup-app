@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -42,7 +43,23 @@ class Store {
   static double get sfxVol => _p.getDouble('sfxVol') ?? .8;
   static set sfxVol(double v) => _p.setDouble('sfxVol', v.clamp(0, 1).toDouble());
 
-  static int best(String id) => _p.getInt('best_$id') ?? 0;
+  /// Phase 1 games and the game that replaced each (the web's LEGACY_PATHS).
+  static const legacyOf = {
+    'maths:sprint': 'sums',
+    'english:quiz': 'fill-gap',
+    'science:sprint': 'true-false',
+    'gk:quiz': 'gk-rush',
+    'english:spell': 'spell-it',
+  };
+
+  /// Best score: the highest of this phone's, the server's (web, earlier installs) and
+  /// the replaced phase 1 game's.
+  static int best(String id) {
+    final server = profile?.bests ?? const <String, int>{};
+    return [id, ?legacyOf[id]]
+        .expand((k) => [_p.getInt('best_$k') ?? 0, server[k] ?? 0])
+        .fold(0, max);
+  }
   static int plays(String id) => _p.getInt('plays_$id') ?? 0;
 
   /// Records a finished run. Returns true on a new best.
