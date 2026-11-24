@@ -49,6 +49,8 @@ class SortState extends LoopState<SortGame> {
   }
 
   void newRound() {
+    // reading time from the longest card, fixed for the round
+    limit = timeLimit(limitFor(q), cur, cards.map((c) => c.$1).reduce((a, b) => b.length > a.length ? b : a));
     since = 0;
     c = 0;
     dirty = false;
@@ -57,7 +59,6 @@ class SortState extends LoopState<SortGame> {
   }
 
   void nextCard() {
-    limit = timeLimit(limitFor(q), cur, cards[c].$1); // reading time for this card
     side = null;
     missed = false;
     flyT = 0;

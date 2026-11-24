@@ -73,19 +73,18 @@ void main() {
     await settle(t);
   });
 
-  testWidgets('Sort: limit uses the current card text', (t) async {
+  testWidgets('Sort: reading time from the longest card, fixed for the whole round', (t) async {
     final ctl = newCtl();
-    await boot(
-        t,
-        SortGame(ctl, [
-          SortRound(const ('A', 'B'), [(text(100), 0), ('short', 1)], const [], null, difficulty: 2),
-        ]));
+    final cards = [('a', 0), ('b', 1), (text(100), 0), ('c', 1)];
+    await boot(t, SortGame(ctl, [SortRound(const ('A', 'B'), cards, const [], null, difficulty: 2)]));
     final st = t.state<SortState>(find.byType(SortGame));
-    expect(st.limit, 15 * 1.25 + 1);
     await run(t, .5);
-    await tapCell(t, 10, 40);
-    await run(t, .5);
-    expect(st.limit, 15 * 1.25);
+    for (final (_, b) in cards) {
+      expect(st.limit, 15 * 1.25 + 1);
+      await tapCell(t, b == 0 ? 10 : 38, 40);
+      await run(t, .5);
+    }
+    expect((st.c, st.limit), (4, 15 * 1.25 + 1));
     await settle(t);
   });
 
