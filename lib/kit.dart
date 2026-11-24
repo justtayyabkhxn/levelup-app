@@ -457,12 +457,19 @@ class _GameShellState extends State<GameShell> with SingleTickerProviderStateMix
   int earned = 0;
   DateTime _startedAt = DateTime.now();
 
+  /// My week rank before the current run (verified learners only), and how
+  /// many places the last run climbed.
+  int? _rank;
+  int climbed = 0;
+  bool get _ranked => widget.info.learn && Store.profile?.emailVerified == true;
+
   @override
   void initState() {
     super.initState();
     _newCtl();
     _fx = createTicker(_tickFx)..start();
     Sfx.music(widget.info.subject.isEmpty ? 'game' : widget.info.subject);
+    if (_ranked) Api.i.leaderboard('week').then((b) => _rank = b.myRank, onError: (_) {});
   }
 
   final _fxTick = ValueNotifier<int>(0); // repaints particles/shake without rebuilding
@@ -537,6 +544,15 @@ class _GameShellState extends State<GameShell> with SingleTickerProviderStateMix
       newBest = res?.newBest ?? newBest;
       earned = res?.coinsEarned ?? earned;
     });
+    if (!_ranked) return;
+    // "You climbed N places!": silent on any failure, results are already up
+    final before = _rank;
+    try {
+      final after = _rank = (await Api.i.leaderboard('week')).myRank;
+      if (before != null && after != null && after < before && mounted && c == ctl) {
+        setState(() => climbed = before - after);
+      }
+    } catch (_) {}
   }
 
   void _start() {
@@ -546,6 +562,7 @@ class _GameShellState extends State<GameShell> with SingleTickerProviderStateMix
     setState(() {
       _newCtl();
       run++;
+      climbed = 0;
       phase = _Phase.play;
     });
   }
@@ -617,6 +634,7 @@ class _GameShellState extends State<GameShell> with SingleTickerProviderStateMix
                     best: Store.best(info.id),
                     newBest: newBest,
                     earned: earned,
+                    climbed: climbed,
                     onAgain: _start,
                     onHome: () => Navigator.pop(context),
                   ),
@@ -750,7 +768,7 @@ class _BlinkState extends State<_Blink> with SingleTickerProviderStateMixin {
 }
 
 class _OverCard extends StatefulWidget {
-  final int score, best, earned;
+  final int score, best, earned, climbed;
   final bool newBest;
   final VoidCallback onAgain, onHome;
   const _OverCard(
@@ -759,6 +777,7 @@ class _OverCard extends StatefulWidget {
       required this.best,
       required this.newBest,
       required this.earned,
+      this.climbed = 0,
       required this.onAgain,
       required this.onHome});
   @override
@@ -817,6 +836,11 @@ class _OverCardState extends State<_OverCard> with SingleTickerProviderStateMixi
                     const SizedBox(width: 8),
                     Text('+$coins', style: pixelText(20, C.ink)),
                   ]),
+                  if (widget.climbed > 0) ...[
+                    const SizedBox(height: 10),
+                    Text('You climbed ${widget.climbed} place${widget.climbed == 1 ? '' : 's'}!',
+                        style: pixelText(13, C.blue)),
+                  ],
                   const SizedBox(height: 20),
                   Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                     PixelButton('HOME', onTap: widget.onHome, color: C.ink, size: 13),

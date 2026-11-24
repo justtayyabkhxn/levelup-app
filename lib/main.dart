@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'leaderboard.dart';
 import 'learn/play_screen.dart';
 import 'learn/types.dart';
 import 'onboarding.dart';
@@ -93,6 +94,51 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
       await _api.flushQueue();
       if (queued) Store.setCoins((await _api.me()).coins);
     } catch (_) {}
+    if (mounted) setState(() {});
+    if (Store.profile?.emailVerified == true) await _claimRewards();
+  }
+
+  /// Last week's leaderboard reward (the server pays it once); a dialog only on a win.
+  Future<void> _claimRewards() async {
+    try {
+      final r = await _api.claimRewards();
+      if (r.won <= 0 || !mounted) return;
+      Sfx.play('chest');
+      await showGeneralDialog(
+        context: context,
+        barrierDismissible: true,
+        barrierLabel: 'reward',
+        barrierColor: C.ink.withValues(alpha: .85),
+        pageBuilder: (context, _, _) => Center(
+          child: Material(
+            type: MaterialType.transparency,
+            child: Container(
+              width: 300,
+              decoration: const BoxDecoration(
+                  color: C.white, boxShadow: [BoxShadow(color: C.orange, offset: Offset(8, 8))]),
+              padding: const EdgeInsets.all(24),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text('WEEKLY REWARD', style: pixelText(20, C.ink)),
+                const SizedBox(height: 12),
+                PixelArt(crownArt, size: 56),
+                const SizedBox(height: 12),
+                if (r.rank != null)
+                  Text('You came #${r.rank} in your class last week!',
+                      textAlign: TextAlign.center, style: pixelText(12, C.ink, false)),
+                const SizedBox(height: 8),
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  PixelArt(coinArt, size: 22, fps: 8),
+                  const SizedBox(width: 8),
+                  Text('+${r.won}', style: pixelText(30, C.orange)),
+                ]),
+                const SizedBox(height: 16),
+                PixelButton('NICE!', size: 13, onTap: () => Navigator.pop(context)),
+              ]),
+            ),
+          ),
+        ),
+      );
+    } catch (_) {} // offline or server trouble: try again next launch
     if (mounted) setState(() {});
   }
 
@@ -228,6 +274,16 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
             sliver: SliverToBoxAdapter(
               child: PixelButton('PLAY', key: const Key('play'), size: 22,
                   onTap: () => _open(const PlayScreen())),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            sliver: SliverToBoxAdapter(
+              child: PixelButton('LEADERBOARD',
+                  key: const Key('leaderboard'),
+                  color: C.blue,
+                  icon: PixelArt(crownArt, size: 16, build: false),
+                  onTap: () => _open(LeaderboardPage(api: widget.api))),
             ),
           ),
           SliverPadding(

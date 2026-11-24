@@ -29,6 +29,8 @@ class FakeApi extends Api {
   Future<Profile> update({String? name, int? grade, int? face}) =>
       _do(face != null ? 'update(face: $face)' : 'update(grade: $grade)', Store.profile = prof(grade: grade ?? p.grade));
   @override
+  Future<({int won, int? rank})> claimRewards() => _do('rewards', (won: 0, rank: null));
+  @override
   Future<ChestResult> claimChest() async {
     await _do('chest', null);
     Store.setCoins(Store.coins.value + 30);

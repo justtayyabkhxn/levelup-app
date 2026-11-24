@@ -141,6 +141,37 @@ class ChestResult {
   const ChestResult(this.won, this.coins, this.day, this.streak);
 }
 
+class BoardRow {
+  final int rank, face, points;
+  final String name;
+  const BoardRow(this.rank, this.name, this.face, this.points);
+}
+
+/// GET /leaderboard: my class's top 50 for a period, plus my own rank.
+class Board {
+  final String period;
+  final DateTime endsAt;
+  final List<BoardRow> rows;
+  final int? myRank; // null when unranked or unverified
+  final int myPoints;
+  const Board(this.period, this.endsAt, this.rows, this.myRank, this.myPoints);
+
+  factory Board.fromJson(Map j) {
+    final me = (j['me'] as Map?) ?? {};
+    return Board(
+      '${j['period']}',
+      DateTime.parse('${j['endsAt']}'),
+      [
+        for (final r in ((j['rows'] as List?) ?? []).cast<Map>())
+          BoardRow((r['rank'] as num).toInt(), '${r['name']}', (r['face'] as num?)?.toInt() ?? 0,
+              (r['points'] as num).toInt()),
+      ],
+      (me['rank'] as num?)?.toInt(),
+      (me['points'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 /// 409 email_in_use copy; names the account holder when the server sent one.
 String takenEmailCopy(String? holder) => holder == null || holder.isEmpty
     ? 'This email already has a LevelUp account'
@@ -248,6 +279,23 @@ class Api {
   Future<Catalog> catalog(String subject, {String topic = 'all'}) =>
       _cached('c_${subject}_${topic}_${Store.profile?.grade ?? 0}',
           '/catalog?subject=$subject&topic=$topic', Catalog.fromJson);
+
+  /// Leaderboard for 'week' or 'month'; offline falls back to the last board.
+  Future<Board> leaderboard(String period) => _cached(
+      'lb_${period}_${Store.profile?.id}_${Store.profile?.grade ?? 0}',
+      '/leaderboard?period=$period',
+      Board.fromJson);
+
+  /// Claims last week's leaderboard reward (idempotent on the server) and
+  /// takes the server's coin balance.
+  Future<({int won, int? rank})> claimRewards() async {
+    final j = await _send('POST', '/me/rewards');
+    final coins = (j['coins'] as num).toInt();
+    Store.setCoins(coins);
+    final p = Store.profile;
+    if (p != null) Store.profile = p.copyWith(coins: coins);
+    return (won: (j['won'] as num).toInt(), rank: (j['rank'] as num?)?.toInt());
+  }
 
   /// Rounds for a game. 404 not_enough comes through as ApiError(404, 'not_enough').
   Future<List<Round>> rounds(String subject, String topic, String type) => _cached(
