@@ -230,9 +230,13 @@ void main() {
   });
 
   test('best = max of this phone, the server and the phase 1 game it replaced', () async {
-    SharedPreferences.setMockInitialValues({'best_maths:quiz': 4, 'best_true-false': 9});
+    SharedPreferences.setMockInitialValues({
+      'best_maths:quiz': 4, // older per-phone keys
+      'best_true-false': 9,
+      'profile': jsonEncode(Profile.fromJson({...student(4), 'bests': {}}).toJson()),
+    });
     await Store.init();
-    expect(Store.best('maths:quiz'), 4); // no profile yet: local only
+    expect(Store.best('maths:quiz'), 4); // no server bests: local only
     Store.profile = Profile.fromJson({
       ...student(4),
       'bests': {'maths:quiz': 7, 'sums': 12, 'english:quiz': 3, 'fill-gap': 2},
@@ -245,5 +249,20 @@ void main() {
     expect(Store.record('maths:sprint', 12), isFalse); // not a new best: the server already has 12
     expect(Store.record('maths:sprint', 13), isTrue);
     expect(Store.best('maths:sprint'), 13);
+  });
+
+  test('local bests belong to one student; old per-phone bests go to the signed-in one', () async {
+    SharedPreferences.setMockInitialValues({
+      'best_maths:quiz': 4,
+      'profile': jsonEncode(Profile.fromJson({...student(4), 'bests': {}}).toJson()), // id s1
+    });
+    await Store.init();
+    expect(Store.best('maths:quiz'), 4);
+    Store.record('english:spell', 6);
+    Store.profile = Profile.fromJson({...student(4), 'id': 's2', 'bests': {}}); // a sibling signs in
+    expect((Store.best('maths:quiz'), Store.best('english:spell')), (0, 0));
+    Store.record('english:spell', 2);
+    Store.profile = Profile.fromJson({...student(4), 'bests': {}});
+    expect((Store.best('maths:quiz'), Store.best('english:spell')), (4, 6));
   });
 }

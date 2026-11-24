@@ -33,6 +33,8 @@ class Store {
     for (final k in _p.getKeys().where((k) => k.startsWith('q_') || k.startsWith('plays_')).toList()) {
       await _p.remove(k);
     }
+    final p = profile;
+    if (p != null) _adoptOldBests(p.id);
   }
 
   /// Central haptics switch; every buzz in the app checks this.
@@ -55,20 +57,35 @@ class Store {
     'english:spell': 'spell-it',
   };
 
-  /// Best score: the highest of this phone's, the server's (web, earlier installs) and
-  /// the replaced phase 1 game's.
+  /// Best score: the highest of this phone's (for this student), the server's
+  /// (web, earlier installs) and the replaced phase 1 game's.
   static int best(String id) {
-    final server = profile?.bests ?? const <String, int>{};
+    final p = profile;
+    final server = p?.bests ?? const <String, int>{};
     return [id, ?legacyOf[id]]
-        .expand((k) => [_p.getInt('best_$k') ?? 0, server[k] ?? 0])
+        .expand((k) => [_p.getInt(_bestKey(p?.id, k)) ?? 0, server[k] ?? 0])
         .fold(0, max);
   }
+
+  /// Local bests are kept per student, so a second child on the phone starts fresh.
+  static String _bestKey(String? student, String id) => 'best/${student ?? ''}/$id';
 
   /// Records a finished run. Returns true on a new best.
   static bool record(String id, int score) {
     if (score <= best(id)) return false;
-    _p.setInt('best_$id', score);
+    _p.setInt(_bestKey(profile?.id, id), score);
     return true;
+  }
+
+  /// Older versions kept one `best_<game>` per phone: they belong to the student
+  /// signed in when this version first starts (signed out: they stay unused;
+  /// the server still has every submitted best).
+  static void _adoptOldBests(String student) {
+    for (final k in _p.getKeys().where((k) => k.startsWith('best_')).toList()) {
+      final to = _bestKey(student, k.substring(5));
+      _p.setInt(to, max(_p.getInt(to) ?? 0, _p.getInt(k) ?? 0));
+      _p.remove(k);
+    }
   }
 
   /// Server is the source of truth: overwrite the local balance.
