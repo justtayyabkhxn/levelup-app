@@ -49,7 +49,6 @@ class SortState extends LoopState<SortGame> {
   }
 
   void newRound() {
-    limit = limitFor(q);
     since = 0;
     c = 0;
     dirty = false;
@@ -58,6 +57,7 @@ class SortState extends LoopState<SortGame> {
   }
 
   void nextCard() {
+    limit = timeLimit(limitFor(q), cur, cards[c].$1); // reading time for this card
     side = null;
     missed = false;
     flyT = 0;

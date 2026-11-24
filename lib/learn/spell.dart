@@ -50,7 +50,7 @@ class SpellState extends LoopState<SpellGame> {
     used = List.filled(tiles.length, false);
     slots = List.filled(w.length, null);
     result = 0;
-    left = limit;
+    left = limit = timeLimit(20, cur, cur.clue);
     since = 0;
     pop
       ..x = 0

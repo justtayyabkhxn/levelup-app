@@ -38,7 +38,7 @@ class _PickState extends LoopState<PickGame> {
   }
 
   void newQuestion() {
-    limit = 10 - 5 * min(q, 20) / 20; // 10s down to 5s
+    limit = timeLimit(10 - 5 * min(q, 20) / 20, cur, cur.prompt); // 10s down to 5s, more when hard or long
     left = limit;
     chosen = -2;
     since = 0;

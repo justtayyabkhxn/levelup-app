@@ -158,13 +158,13 @@ final types = <TypeInfo>[
   ], (c, r) => SortGame(c, List<SortRound>.from(r))),
   TypeInfo('order', 'Order', 'Put things in the right order.', _orderIcon, const [
     ('TAP', 'Tap tiles in order. Tap a placed tile to take it back.'),
-    ('GOAL', 'Fill the slots in the right order. 20 seconds each.'),
+    ('GOAL', 'Fill the slots in the right order. 20 seconds each, more if hard.'),
     ('BONUS', 'Every 3 right in a row earns an extra point, up to +2.'),
     ('AVOID', 'Three wrong orders and the run is over.'),
   ], (c, r) => OrderGame(c, List<OrderRound>.from(r))),
   TypeInfo('spell', 'Spell', 'Build the word from the clue.', _spellIcon, const [
     ('TAP', 'Tap letters to fill the blanks. Tap a filled blank to take it back.'),
-    ('GOAL', 'Spell the word from the clue. 20 seconds each.'),
+    ('GOAL', 'Spell the word from the clue. 20 seconds each, more if hard.'),
     ('BONUS', 'Every 3 right in a row earns an extra point, up to +2.'),
     ('AVOID', 'Three wrong words and the run is over.'),
   ], (c, r) => SpellGame(c, List<SpellRound>.from(r))),

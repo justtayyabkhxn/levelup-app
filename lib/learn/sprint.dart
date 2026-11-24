@@ -41,7 +41,7 @@ class _SprintState extends LoopState<SprintGame> {
   }
 
   void newQuestion() {
-    limit = 6 - 3.5 * min(q, 20) / 20; // 6s down to 2.5s
+    limit = timeLimit(6 - 3.5 * min(q, 20) / 20, cur, cur.prompt); // 6s down to 2.5s, more when hard or long
     left = limit;
     verdict = 0;
     leaving = false;

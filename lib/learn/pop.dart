@@ -46,7 +46,7 @@ class PopState extends LoopState<PopGame> {
   }
 
   void newRound() {
-    limit = limitFor(q);
+    limit = timeLimit(limitFor(q), cur, cur.prompt);
     chosen = -2;
     since = 0;
     for (var i = 0; i < 4; i++) {

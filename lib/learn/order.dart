@@ -43,7 +43,7 @@ class OrderState extends LoopState<OrderGame> {
     used = List.filled(items.length, false);
     slots = List.filled(items.length, null);
     result = 0;
-    left = limit;
+    left = limit = timeLimit(20, cur);
     pop
       ..x = 0
       ..target = 1;
