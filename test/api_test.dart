@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:pixel_arcade/api.dart';
+import 'package:pixel_arcade/learn/rounds.dart';
 import 'package:pixel_arcade/store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -19,13 +20,13 @@ Map student(int grade) => {
       'bests': {'sums': 5},
     };
 
-Map qs(String id) => {
-      'game': 'sums',
-      'grade': 4,
-      'questions': [
-        {'id': id, 'kind': 'mcq', 'prompt': '1+1', 'options': ['1', '2'], 'answer': '2', 'topic': 'add'}
+Map rounds(String prompt) => {
+      'rounds': [
+        {'prompt': prompt, 'truth': true, 'qs': [{'q': 'q1', 'topic': 'add'}]}
       ],
     };
+
+String prompt(List<Round> r) => (r.single as SprintRound).prompt;
 
 Api down() => Api(client: MockClient((_) async => throw http.ClientException('down')));
 
@@ -45,7 +46,7 @@ void main() {
     expect(Store.profile!.name, 'Ana');
   });
 
-  test('questions hits endpoint with bearer; offline returns cache', () async {
+  test('rounds hits the endpoint with bearer; offline returns cache', () async {
     Store.token = 'tok';
     Store.profile = Profile.fromJson(student(4));
     Uri? url;
@@ -53,21 +54,21 @@ void main() {
     final api = Api(client: MockClient((r) async {
       url = r.url;
       auth = r.headers['authorization'];
-      return http.Response(jsonEncode(qs('a')), 200);
+      return http.Response(jsonEncode(rounds('a')), 200);
     }));
-    expect((await api.questions('sums')).single.id, 'a');
-    expect(url!.path, '/api/v1/questions');
-    expect(url!.query, 'game=sums&n=20');
+    expect(prompt(await api.rounds('maths', 'all', 'sprint')), 'a');
+    expect(url!.path, '/api/v1/rounds');
+    expect(url!.queryParameters, {'subject': 'maths', 'topic': 'all', 'type': 'sprint', 'n': '20'});
     expect(auth, 'Bearer tok');
-    expect((await down().questions('sums')).single.id, 'a');
+    expect(prompt(await down().rounds('maths', 'all', 'sprint')), 'a');
   });
 
   test('grade 4 cache is not used after grade changes to 7', () async {
     Store.profile = Profile.fromJson(student(4));
-    await Api(client: MockClient((r) async => http.Response(jsonEncode(qs('a')), 200)))
-        .questions('sums');
+    await Api(client: MockClient((r) async => http.Response(jsonEncode(rounds('a')), 200)))
+        .rounds('maths', 'all', 'sprint');
     Store.profile = Profile.fromJson(student(7));
-    expect(() => down().questions('sums'),
+    expect(() => down().rounds('maths', 'all', 'sprint'),
         throwsA(isA<ApiError>().having((e) => e.code, 'code', 'offline')));
   });
 

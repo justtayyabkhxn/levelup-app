@@ -174,4 +174,4 @@ final types = <TypeInfo>[
 /// music, and a fresh shuffle of [rounds] for every AGAIN.
 GameInfo gameFor(String subject, TypeInfo t, List<Round> rounds) => GameInfo(
     '$subject:${t.id}', t.name, t.hint, t.icon, (c) => t.build(c, [...rounds]..shuffle()),
-    learn: true, subject: subject, rules: t.rules);
+    subject: subject, rules: t.rules);

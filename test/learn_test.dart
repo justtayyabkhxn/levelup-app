@@ -143,6 +143,31 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('no NEW BEST under a higher legacy best, even when the server says newBest',
+      (t) async {
+    Api.i = FakeApi(); // answers newBest: true
+    SharedPreferences.setMockInitialValues({});
+    await Store.init();
+    Store.profile = Profile(
+        id: 's', name: 'Ana', grade: 4, coins: 0, face: 0, emailVerified: false,
+        faces: const [0], streak: 0, bests: const {'sums': 12}); // phase 1 Sums best
+    t.view.physicalSize = view;
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(home: GameShell(sprint([tf(1, true), tf(2, true)]))));
+    await t.tap(find.text('TAP TO START'));
+    await run(t, .5);
+    final r = t.getRect(find.byType(PixelStage));
+    await t.tapAt(r.bottomLeft + const Offset(30, -20)); // RIGHT: score 1
+    await run(t, 1);
+    await t.tapAt(r.bottomRight + const Offset(-30, -20)); // WRONG: run ends
+    await run(t, 3);
+    expect(find.text('GAME OVER'), findsOneWidget);
+    expect(find.text('NEW BEST!'), findsNothing);
+    expect(find.text('BEST 12'), findsWidgets);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('leaving during the end delay still submits exactly once', (t) async {
     final api = FakeApi();
     Api.i = api;

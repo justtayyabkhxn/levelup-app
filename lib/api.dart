@@ -4,7 +4,6 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
-import 'learn/question.dart';
 import 'learn/rounds.dart';
 import 'store.dart';
 
@@ -256,22 +255,6 @@ class Api {
     final p = _profile(await _send('POST', '/me/faces', {'face': face}));
     Store.setCoins(p.coins);
     return p;
-  }
-
-  Future<List<Question>> questions(String game) async {
-    final grade = Store.profile?.grade ?? 0;
-    try {
-      final j = await _send('GET', '/questions?game=$game&n=20');
-      final list = (j['questions'] as List).map((e) => Question.fromJson(e)).toList();
-      Store.cacheQuestions(game, grade, list);
-      return list;
-    } on ApiError {
-      rethrow;
-    } catch (_) {
-      final c = Store.cachedQuestions(game, grade);
-      if (c == null || c.isEmpty) throw const ApiError(0, 'offline');
-      return c;
-    }
   }
 
   /// Topics and available game types for a subject at the student's grade.

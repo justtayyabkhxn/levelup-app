@@ -21,17 +21,13 @@ class GameInfo {
   final Sprite icon;
   final GameWidget Function(GameCtl ctl) make;
 
-  /// score points per coin earned
-  final int coinDiv;
-
   /// How to play, shown on the start card: (label, text), e.g. ('TAP', 'drop the block').
   final List<(String, String)> rules;
 
-  /// Question-based game: the run is submitted to the server (coins come from it).
-  final bool learn;
+  /// Picks the music; every run is submitted to the server (coins come from it).
   final String subject;
   const GameInfo(this.id, this.name, this.hint, this.icon, this.make,
-      {this.coinDiv = 5, this.rules = const [], this.learn = false, this.subject = ''});
+      {this.rules = const [], this.subject = ''});
 }
 
 abstract class GameWidget extends StatefulWidget {
@@ -461,7 +457,7 @@ class _GameShellState extends State<GameShell> with SingleTickerProviderStateMix
   /// many places the last run climbed.
   int? _rank;
   int climbed = 0;
-  bool get _ranked => widget.info.learn && Store.profile?.emailVerified == true;
+  bool get _ranked => Store.profile?.emailVerified == true;
 
   @override
   void initState() {
@@ -478,7 +474,7 @@ class _GameShellState extends State<GameShell> with SingleTickerProviderStateMix
     final c = GameCtl(faceAt(Store.face.value),
         calm: WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations)
       .._onOver = _gameOver;
-    if (widget.info.learn) c._onEnd = () => _submit(c);
+    c._onEnd = () => _submit(c);
     ctl = c;
   }
 
@@ -504,19 +500,8 @@ class _GameShellState extends State<GameShell> with SingleTickerProviderStateMix
 
   void _gameOver() {
     if (!mounted) return;
-    if (widget.info.learn) {
-      Sfx.play(newBest ? 'best' : 'over');
-      setState(() => phase = _Phase.over); // _submit already ran at end()
-      return;
-    }
-    final id = widget.info.id;
-    newBest = ctl.score > 0 && Store.record(id, ctl.score);
-    if (!newBest && ctl.score == 0) Store.record(id, 0);
-    earned = ctl.score <= 0 ? 0 : max(1, ctl.score ~/ widget.info.coinDiv) + (newBest ? 5 : 0);
-    Store.addCoins(earned);
-    if (newBest) _buzz(HapticFeedback.heavyImpact); // the one milestone that earns heavy
     Sfx.play(newBest ? 'best' : 'over');
-    setState(() => phase = _Phase.over);
+    setState(() => phase = _Phase.over); // _submit already ran at end()
   }
 
   /// Runs from [GameCtl.end] (once), so leaving during the end delay still
@@ -524,7 +509,8 @@ class _GameShellState extends State<GameShell> with SingleTickerProviderStateMix
   /// number later (submitRun queues the run when offline).
   Future<void> _submit(GameCtl c) async {
     final id = widget.info.id;
-    newBest = c.score > 0 && c.score > Store.best(id);
+    final shownBest = Store.best(id); // folds in the server's and the legacy game's best
+    newBest = c.score > 0 && c.score > shownBest;
     earned = c.total == 0 ? 0 : coinsFor(c.correct, c.total, newBest);
     if (c.total == 0) return; // questions never loaded: nothing to submit
     RunResult? res;
@@ -541,7 +527,8 @@ class _GameShellState extends State<GameShell> with SingleTickerProviderStateMix
     Store.addCoins(res?.coinsEarned ?? earned);
     if (!mounted || c != ctl) return;
     setState(() {
-      newBest = res?.newBest ?? newBest;
+      // the server's newBest ignores the legacy fold: never claim one under a higher BEST
+      newBest = (res?.newBest ?? newBest) && c.score > shownBest;
       earned = res?.coinsEarned ?? earned;
     });
     if (!_ranked) return;
