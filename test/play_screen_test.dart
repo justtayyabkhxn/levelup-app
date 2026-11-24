@@ -19,7 +19,11 @@ class FakeApi extends Api {
   Future<Catalog> catalog(String subject, {String topic = 'all'}) async {
     catalogs.add('$subject:$topic');
     return Catalog(
-      subject == 'science' ? const [CatalogTopic('plants', 'Plants', 12)] : const [],
+      subject == 'science'
+          ? const [CatalogTopic('plants', 'Plants', 12)]
+          : subject == 'maths'
+              ? const [CatalogTopic('fractions', 'Fractions', 999)] // generated: the server's sentinel count
+              : const [],
       // quiz unavailable; match, order and spell missing entirely
       {'sprint': true, 'quiz': false, 'pop': true, 'sort': true},
     );
@@ -81,6 +85,14 @@ void main() {
     await t.pumpAndSettle();
     expect(api.catalogs.last, 'science:plants'); // availability depends on the topic
     expect(Store.lastTopic, 'plants');
+  });
+
+  testWidgets('a generated Maths topic shows no question count', (t) async {
+    await boot(t);
+    await t.tap(find.byKey(const Key('topic')));
+    await t.pumpAndSettle();
+    expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('Fractions')), findsOneWidget);
+    expect(find.textContaining('999'), findsNothing);
   });
 
   testWidgets('unavailable types cannot be tapped', (t) async {

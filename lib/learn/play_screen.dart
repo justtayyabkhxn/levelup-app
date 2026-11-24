@@ -170,7 +170,8 @@ class _PlayScreenState extends State<PlayScreen> {
     final subjectName = subjects.firstWhere((e) => e.$1 == _subject).$2;
     final topicItems = [
       ('all', 'All topics'),
-      for (final t in _topics) (t.id, '${t.name} (${t.count})'),
+      // generated Maths topics come with the server's 999 sentinel: no real count to show
+      for (final t in _topics) (t.id, t.count >= 999 ? t.name : '${t.name} (${t.count})'),
     ];
     final topicName =
         topicItems.firstWhere((e) => e.$1 == _topic, orElse: () => ('all', 'All topics')).$2;
