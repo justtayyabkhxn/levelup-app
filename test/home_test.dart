@@ -75,6 +75,15 @@ void main() {
     }
   });
 
+  testWidgets('the Settings gear is a labelled 48px button', (t) async {
+    await boot(t, Home(api: FakeApi(prof())));
+    final sem = t.ensureSemantics();
+    final gear = find.bySemanticsLabel('Settings');
+    expect(t.getSize(gear), const Size(48, 48));
+    expect(t.getSemantics(gear).flagsCollection.isButton, isTrue);
+    sem.dispose();
+  });
+
   testWidgets('verified profile hides the banner', (t) async {
     await boot(t, Home(api: FakeApi(prof(verified: true))));
     expect(find.text('Save your progress ✦'), findsNothing);

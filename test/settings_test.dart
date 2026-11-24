@@ -1,4 +1,8 @@
+import 'dart:ui' show SemanticsAction, Tristate;
+
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pixel_arcade/settings.dart';
 import 'package:pixel_arcade/sound.dart';
 import 'package:pixel_arcade/store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -76,5 +80,22 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await Store.init();
     expect((Store.soundOn, Store.musicVol), (true, .6));
+  });
+
+  testWidgets('Settings: 48px tap targets, labelled switches and sliders', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    await Store.init();
+    Sfx.useBackend(FakeAudio());
+    final sem = t.ensureSemantics();
+    await t.pumpWidget(const MaterialApp(home: SettingsPage()));
+    await expectLater(t, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(t, meetsGuideline(labeledTapTargetGuideline));
+    expect(t.getSemantics(find.bySemanticsLabel('Back')).flagsCollection.isButton, isTrue);
+    final music = t.getSemantics(find.bySemanticsLabel('MUSIC'));
+    expect((music.value, music.increasedValue, music.decreasedValue), ('60%', '70%', '50%'));
+    t.semantics.performAction(find.semantics.byLabel('MUSIC'), SemanticsAction.increase);
+    expect(Store.musicVol, closeTo(.7, 1e-9));
+    expect(t.getSemantics(find.bySemanticsLabel('SOUND')).flagsCollection.isToggled, Tristate.isTrue);
+    sem.dispose();
   });
 }

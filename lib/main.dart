@@ -221,13 +221,25 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
                 ],
                 const CoinChip(),
                 const SizedBox(width: 8),
-                GestureDetector(
-                  onTap: () => _open(const SettingsPage()),
-                  child: Container(
-                    key: const Key('settings'),
-                    padding: const EdgeInsets.all(6),
-                    color: C.ink2,
-                    child: const Icon(Icons.settings, size: 22, color: Colors.white70),
+                Semantics(
+                  container: true,
+                  button: true,
+                  label: 'Settings',
+                  excludeSemantics: true,
+                  child: GestureDetector(
+                    onTap: () => _open(const SettingsPage()),
+                    behavior: HitTestBehavior.opaque,
+                    child: SizedBox.square(
+                      dimension: 48, // tap target; the tile stays small
+                      child: Center(
+                        child: Container(
+                          key: const Key('settings'),
+                          padding: const EdgeInsets.all(6),
+                          color: C.ink2,
+                          child: const Icon(Icons.settings, size: 22, color: Colors.white70),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ]),
