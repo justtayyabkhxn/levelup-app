@@ -214,13 +214,11 @@ class _PlayScreenState extends State<PlayScreen> {
                 final t = types[i];
                 final best = Store.best('$_subject:${t.id}');
                 // a type missing from the catalog counts as unavailable
-                final (sub, on) = t.build == null
-                    ? ('Coming soon', false)
-                    : cat == null
-                        ? ('…', false)
-                        : cat.types[t.id] != true
-                            ? (notEnoughCopy, false)
-                            : (best > 0 ? 'BEST $best' : 'NEW', true);
+                final (sub, on) = cat == null
+                    ? ('…', false)
+                    : cat.types[t.id] != true
+                        ? (notEnoughCopy, false)
+                        : (best > 0 ? 'BEST $best' : 'NEW', true);
                 return PlayTile(
                   key: Key('type-${t.id}'),
                   name: t.name,

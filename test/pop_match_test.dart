@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pixel_arcade/learn/match.dart';
 import 'package:pixel_arcade/learn/pop.dart';
 import 'package:pixel_arcade/learn/rounds.dart';
-import 'package:pixel_arcade/learn/types.dart';
 
 import 'learn_test.dart' show boot, newCtl, run, settle, tapCell;
 
@@ -98,14 +97,5 @@ void main() {
     await boot(t, MatchGame(ctl, List.filled(12, match)));
     expect(t.state<MatchState>(find.byType(MatchGame)).n, 10);
     await settle(t);
-  });
-
-  test('Pop and Match are playable; a list of the wrong round type fails when the game opens', () {
-    const sort = SortRound(('A', 'B'), [('x', 0)], [], null);
-    for (final id in ['sprint', 'quiz', 'pop', 'match', 'spell']) {
-      final b = types.firstWhere((x) => x.id == id).build;
-      expect(b, isNotNull, reason: id);
-      expect(() => b!(newCtl(), [sort]), throwsA(isA<TypeError>()), reason: id);
-    }
   });
 }

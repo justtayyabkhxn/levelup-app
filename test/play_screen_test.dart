@@ -4,6 +4,8 @@ import 'package:pixel_arcade/api.dart';
 import 'package:pixel_arcade/kit.dart';
 import 'package:pixel_arcade/learn/play_screen.dart';
 import 'package:pixel_arcade/learn/rounds.dart';
+import 'package:pixel_arcade/learn/types.dart';
+import 'package:pixel_arcade/pixel.dart';
 import 'package:pixel_arcade/store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -18,7 +20,7 @@ class FakeApi extends Api {
     catalogs.add('$subject:$topic');
     return Catalog(
       subject == 'science' ? const [CatalogTopic('plants', 'Plants', 12)] : const [],
-      // quiz unavailable, spell and match missing entirely, sort available but no engine yet
+      // quiz unavailable; match, order and spell missing entirely
       {'sprint': true, 'quiz': false, 'pop': true, 'sort': true},
     );
   }
@@ -81,18 +83,36 @@ void main() {
     expect(Store.lastTopic, 'plants');
   });
 
-  testWidgets('unavailable and coming-soon types cannot be tapped', (t) async {
+  testWidgets('unavailable types cannot be tapped', (t) async {
     final api = await boot(t, prefs: {'lastSubject': 'science'});
-    // quiz (false) + spell and match (missing)
-    expect(find.text('Not enough questions yet'), findsNWidgets(3));
-    expect(find.text('Coming soon'), findsNWidgets(2)); // sort (available, no engine yet), order
+    // quiz (false) + match, order and spell (missing)
+    expect(find.text('Not enough questions yet'), findsNWidgets(4));
+    expect(find.text('NEW'), findsNWidgets(3)); // sprint, pop, sort
     await t.tap(find.text('QUIZ'));
     await t.tap(find.text('SPELL'));
     await t.tap(find.text('MATCH'));
-    await t.tap(find.text('SORT'));
+    await t.tap(find.text('ORDER'));
     await t.pumpAndSettle();
     expect(api.roundCalls, isEmpty);
     expect(find.byType(GameShell), findsNothing);
+  });
+
+  test('every type has an engine that takes its own rounds and rejects any other kind', () {
+    const own = <String, Round>{
+      'sprint': SprintRound('1 + 1 = 2', true, [], null),
+      'quiz': QuizRound('Pick b', ['a', 'b', 'c', 'd'], 'b', [], null),
+      'pop': PopRound('Pick b', ['a', 'b', 'c', 'd'], 'b', [], null),
+      'match': MatchRound([('1+1', '2')], [], null),
+      'sort': SortRound(('A', 'B'), [('x', 0)], [], null),
+      'order': OrderRound('Order', ['b', 'a', 'c'], ['a', 'b', 'c'], [], null),
+      'spell': SpellRound('A pet', 'cat', [], null),
+    };
+    expect(types.map((t) => t.id), own.keys);
+    for (final t in types) {
+      expect(t.build(GameCtl(faceAt(0)), [own[t.id]!]), isA<GameWidget>(), reason: t.id);
+      final other = t.id == 'spell' ? own['sort']! : own['spell']!;
+      expect(() => t.build(GameCtl(faceAt(0)), [other]), throwsA(isA<TypeError>()), reason: t.id);
+    }
   });
 
   testWidgets('a thin, empty or offline topic shows a message and stays on the Play screen', (t) async {

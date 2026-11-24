@@ -1,11 +1,12 @@
 // Subjects and the 7 game types: name, icon, how-to-play rules and the engine.
-// A type whose engine is still null shows as "Coming soon" on the Play screen.
 import '../kit.dart';
 import '../pixel.dart';
 import 'match.dart';
+import 'order.dart';
 import 'pick.dart';
 import 'pop.dart';
 import 'rounds.dart';
+import 'sort.dart';
 import 'spell.dart';
 import 'sprint.dart';
 
@@ -56,9 +57,7 @@ class TypeInfo {
   final String id, name, hint;
   final Sprite icon;
   final List<(String, String)> rules;
-
-  /// Null until the type's engine ships.
-  final GameWidget Function(GameCtl ctl, List<Round> rounds)? build;
+  final GameWidget Function(GameCtl ctl, List<Round> rounds) build;
   const TypeInfo(this.id, this.name, this.hint, this.icon, this.rules, this.build);
 }
 
@@ -156,13 +155,13 @@ final types = <TypeInfo>[
     ('GOAL', 'Sort every card before the time runs out.'),
     ('BONUS', 'Every 3 right in a row earns an extra point.'),
     ('AVOID', 'Three wrong sorts and the run is over.'),
-  ], null),
+  ], (c, r) => SortGame(c, List<SortRound>.from(r))),
   TypeInfo('order', 'Order', 'Put things in the right order.', _orderIcon, const [
     ('TAP', 'Tap tiles in order. Tap a placed tile to take it back.'),
     ('GOAL', 'Fill the slots in the right order. 20 seconds each.'),
     ('BONUS', 'Every 3 right in a row earns an extra point.'),
     ('AVOID', 'Three wrong orders and the run is over.'),
-  ], null),
+  ], (c, r) => OrderGame(c, List<OrderRound>.from(r))),
   TypeInfo('spell', 'Spell', 'Build the word from the clue.', _spellIcon, const [
     ('TAP', 'Tap letters to fill the blanks. Tap a filled blank to take it back.'),
     ('GOAL', 'Spell the word from the clue. 20 seconds each.'),
@@ -174,5 +173,5 @@ final types = <TypeInfo>[
 /// The shell's game for [subject] × [t]: run id `subject:type`, the subject's
 /// music, and a fresh shuffle of [rounds] for every AGAIN.
 GameInfo gameFor(String subject, TypeInfo t, List<Round> rounds) => GameInfo(
-    '$subject:${t.id}', t.name, t.hint, t.icon, (c) => t.build!(c, [...rounds]..shuffle()),
+    '$subject:${t.id}', t.name, t.hint, t.icon, (c) => t.build(c, [...rounds]..shuffle()),
     learn: true, subject: subject, rules: t.rules);
