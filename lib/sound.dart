@@ -3,32 +3,92 @@ import 'package:flutter_soloud/flutter_soloud.dart';
 
 import 'store.dart';
 
+/// The audio engine, behind a seam so tests can watch what music does.
+abstract class AudioBackend {
+  Future<void> init();
+  void playSfx(String name, double vol, double pitch);
+  void startMusic(String track, double vol);
+
+  /// Immediate stop (master off) or a short fade (track change).
+  void stopMusic({required bool fade});
+  void setMusicVolume(double v);
+  void pause(bool p);
+}
+
+class _SoLoudBackend implements AudioBackend {
+  final _s = SoLoud.instance;
+  final _src = <String, AudioSource>{};
+  final _tracks = <String, AudioSource>{};
+  SoundHandle? _music;
+
+  @override
+  Future<void> init() async {
+    await _s.init();
+    for (final n in Sfx.sfxNames) {
+      _src[n] = await _s.loadAsset('assets/sfx/$n.wav');
+    }
+    for (final t in Sfx.tracks) {
+      _tracks[t] = await _s.loadAsset('assets/music/$t.wav');
+    }
+  }
+
+  @override
+  void playSfx(String name, double vol, double pitch) {
+    final h = _s.play(_src[name]!, volume: vol);
+    if (pitch != 1) _s.setRelativePlaySpeed(h, pitch);
+  }
+
+  @override
+  void startMusic(String track, double vol) {
+    final h = _s.play(_tracks[track]!, volume: 0, looping: true);
+    _s.fadeVolume(h, vol, const Duration(milliseconds: 900));
+    _music = h;
+  }
+
+  @override
+  void stopMusic({required bool fade}) {
+    final old = _music;
+    _music = null;
+    if (old == null) return;
+    if (fade) {
+      _s.fadeVolume(old, 0, const Duration(milliseconds: 700));
+      _s.scheduleStop(old, const Duration(milliseconds: 750));
+    } else {
+      _s.stop(old);
+    }
+  }
+
+  @override
+  void setMusicVolume(double v) {
+    final m = _music;
+    if (m != null && _s.getIsValidVoiceHandle(m)) _s.setVolume(m, v);
+  }
+
+  @override
+  void pause(bool p) {
+    final m = _music;
+    if (m != null && _s.getIsValidVoiceHandle(m)) _s.setPause(m, p);
+  }
+}
+
 /// Sound effects + music (assets made by tool/gen_sounds.dart).
 /// Every call is a silent no-op if audio failed to start or is switched off.
 class Sfx {
-  static final _s = SoLoud.instance;
-  static final _src = <String, AudioSource>{};
+  static AudioBackend _b = _SoLoudBackend();
   static final _last = <String, int>{};
-  static final _tracks = <String, AudioSource>{};
-  static SoundHandle? _music;
-  static String? _track;
+  static String? _want; // track the screen asked for, kept while master is off
+  static String? _playing;
   static bool _ready = false;
 
-  static const _names = [
+  static const sfxNames = [
     'tap', 'click', 'coin', 'good', 'perfect', 'hit', 'jump', 'over',
     'best', 'whoosh', 'unlock', 'tick', 'start', 'chest',
   ];
-  static const musicVolume = .38;
+  static const tracks = ['home', 'game', 'maths', 'english', 'science', 'gk', 'results'];
 
   static Future<void> init() async {
     try {
-      await _s.init();
-      for (final n in _names) {
-        _src[n] = await _s.loadAsset('assets/sfx/$n.wav');
-      }
-      for (final t in ['home', 'game']) {
-        _tracks[t] = await _s.loadAsset('assets/music/$t.wav');
-      }
+      await _b.init();
       _ready = true;
       WidgetsBinding.instance.addObserver(_Lifecycle());
     } catch (e) {
@@ -36,44 +96,45 @@ class Sfx {
     }
   }
 
+  /// Test seam: swap in a fake engine and mark audio ready.
+  @visibleForTesting
+  static void useBackend(AudioBackend b) {
+    _b = b;
+    _ready = true;
+    _want = _playing = null;
+    _last.clear();
+  }
+
   /// Plays an effect. Same effect is rate-limited to once per 35 ms so fast
   /// chains never stack into noise. [pitch] 1 = normal, 1.5 = up a fifth.
   static void play(String name, {double pitch = 1, double vol = 1}) {
-    if (!_ready || !Store.sound) return;
+    if (!_ready || !Store.soundOn) return;
     final now = DateTime.now().millisecondsSinceEpoch;
     if (now - (_last[name] ?? 0) < 35) return;
     _last[name] = now;
-    final h = _s.play(_src[name]!, volume: vol);
-    if (pitch != 1) _s.setRelativePlaySpeed(h, pitch);
+    _b.playSfx(name, vol * Store.sfxVol, pitch);
   }
 
-  /// Crossfades to a looping track ('home' / 'game'), or silence with null.
+  /// Crossfades to a looping track (see [tracks]), or silence with null.
+  /// Silent while the master switch is off; the track resumes when it is on.
   static void music(String? track) {
+    _want = track;
     if (!_ready) return;
-    if (!Store.music) track = null;
-    if (track == _track && (_music == null) == (track == null)) return;
-    final old = _music;
-    if (old != null) {
-      _s.fadeVolume(old, 0, const Duration(milliseconds: 700));
-      _s.scheduleStop(old, const Duration(milliseconds: 750));
-    }
-    _track = track;
-    _music = null;
-    if (track == null) return;
-    final h = _s.play(_tracks[track]!, volume: 0, looping: true);
-    _s.fadeVolume(h, musicVolume, const Duration(milliseconds: 900));
-    _music = h;
+    final t = Store.soundOn ? track : null;
+    if (t == _playing) return;
+    _b.stopMusic(fade: t != null);
+    _playing = t;
+    if (t != null) _b.startMusic(t, Store.musicVol);
   }
 
-  /// Re-applies the music switch (after toggling it).
-  static void refreshMusic(String track) {
-    _track = null;
-    music(track);
+  static void setMusicVolume(double v) {
+    if (_ready) _b.setMusicVolume(v);
   }
 
-  static void _pause(bool p) {
-    final m = _music;
-    if (_ready && m != null && _s.getIsValidVoiceHandle(m)) _s.setPause(m, p);
+  /// Re-applies every setting immediately (after the Settings screen changes one).
+  static void applySettings() {
+    music(_want);
+    setMusicVolume(Store.musicVol);
   }
 }
 
@@ -81,5 +142,5 @@ class Sfx {
 class _Lifecycle with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) =>
-      Sfx._pause(state != AppLifecycleState.resumed);
+      Sfx._b.pause(state != AppLifecycleState.resumed);
 }

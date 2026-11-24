@@ -20,16 +20,27 @@ class Store {
     coins.value = _p.getInt('coins') ?? 0;
     face.value = _p.getInt('face') ?? 0;
     signedIn.value = _p.getString('token') != null;
+    // old app versions stored plain `sound` / `music` switches
+    if (_p.containsKey('sound')) {
+      if (!_p.containsKey('soundOn')) soundOn = _p.getBool('sound') ?? true;
+      await _p.remove('sound');
+    }
+    if (_p.containsKey('music')) {
+      if (_p.getBool('music') == false && !_p.containsKey('musicVol')) musicVol = 0;
+      await _p.remove('music');
+    }
   }
 
   /// Central haptics switch; every buzz in the app checks this.
   static bool get haptics => _p.getBool('haptics') ?? true;
   static set haptics(bool v) => _p.setBool('haptics', v);
 
-  static bool get sound => _p.getBool('sound') ?? true;
-  static set sound(bool v) => _p.setBool('sound', v);
-  static bool get music => _p.getBool('music') ?? true;
-  static set music(bool v) => _p.setBool('music', v);
+  static bool get soundOn => _p.getBool('soundOn') ?? true;
+  static set soundOn(bool v) => _p.setBool('soundOn', v);
+  static double get musicVol => _p.getDouble('musicVol') ?? .6;
+  static set musicVol(double v) => _p.setDouble('musicVol', v.clamp(0, 1).toDouble());
+  static double get sfxVol => _p.getDouble('sfxVol') ?? .8;
+  static set sfxVol(double v) => _p.setDouble('sfxVol', v.clamp(0, 1).toDouble());
 
   static int best(String id) => _p.getInt('best_$id') ?? 0;
   static int plays(String id) => _p.getInt('plays_$id') ?? 0;

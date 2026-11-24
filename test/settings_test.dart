@@ -1,0 +1,80 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pixel_arcade/sound.dart';
+import 'package:pixel_arcade/store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class FakeAudio implements AudioBackend {
+  final log = <String>[];
+  @override
+  Future<void> init() async {}
+  @override
+  void playSfx(String name, double vol, double pitch) => log.add('sfx:$name:$vol');
+  @override
+  void startMusic(String track, double vol) => log.add('start:$track:$vol');
+  @override
+  void stopMusic({required bool fade}) => log.add(fade ? 'fade' : 'stop');
+  @override
+  void setMusicVolume(double v) => log.add('vol:$v');
+  @override
+  void pause(bool p) {}
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('master off stops playing music at once; on resumes it', () async {
+    SharedPreferences.setMockInitialValues({});
+    await Store.init();
+    final a = FakeAudio();
+    Sfx.useBackend(a);
+    Sfx.music('maths');
+    expect(a.log, ['fade', 'start:maths:0.6']);
+    a.log.clear();
+
+    Store.soundOn = false;
+    Sfx.applySettings();
+    expect(a.log.first, 'stop'); // immediate, not a fade
+    Sfx.play('coin');
+    Sfx.music('home'); // silent while off
+    expect(a.log.where((l) => l.startsWith('start') || l.startsWith('sfx')), isEmpty);
+
+    a.log.clear();
+    Store.soundOn = true;
+    Sfx.applySettings();
+    expect(a.log, contains('start:home:0.6'));
+  });
+
+  test('sfx volume scales effects; music volume applies live', () async {
+    SharedPreferences.setMockInitialValues({});
+    await Store.init();
+    final a = FakeAudio();
+    Sfx.useBackend(a);
+    Store.sfxVol = .5;
+    Sfx.play('coin', vol: .5);
+    expect(a.log, ['sfx:coin:0.25']);
+    Store.musicVol = .3;
+    Sfx.applySettings();
+    expect(a.log.last, 'vol:0.3');
+  });
+
+  test('values persist across a new Store.init()', () async {
+    SharedPreferences.setMockInitialValues({});
+    await Store.init();
+    Store.soundOn = false;
+    Store.musicVol = .3;
+    Store.sfxVol = .9;
+    await Store.init();
+    expect((Store.soundOn, Store.musicVol, Store.sfxVol), (false, .3, .9));
+  });
+
+  test('old sound/music bools migrate', () async {
+    SharedPreferences.setMockInitialValues({'sound': false, 'music': false});
+    await Store.init();
+    expect(Store.soundOn, false);
+    expect(Store.musicVol, 0);
+    expect(Store.sfxVol, .8);
+    SharedPreferences.setMockInitialValues({});
+    await Store.init();
+    expect((Store.soundOn, Store.musicVol), (true, .6));
+  });
+}

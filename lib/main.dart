@@ -10,6 +10,7 @@ import 'kit.dart';
 import 'onboarding.dart';
 import 'pixel.dart';
 import 'save_progress.dart';
+import 'settings.dart';
 import 'sound.dart';
 import 'store.dart';
 
@@ -175,6 +176,16 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
                   const SizedBox(width: 8),
                 ],
                 const CoinChip(),
+                const SizedBox(width: 8),
+                GestureDetector(
+                  onTap: () => _open(const SettingsPage()),
+                  child: Container(
+                    key: const Key('settings'),
+                    padding: const EdgeInsets.all(6),
+                    color: C.ink2,
+                    child: const Icon(Icons.settings, size: 22, color: Colors.white70),
+                  ),
+                ),
               ]),
             ),
           ),
@@ -248,27 +259,6 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
               );
             }),
           ],
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Center(
-                child: Wrap(spacing: 20, children: [
-                  _Toggle('SOUND', Store.sound, () => setState(() {
-                        Store.sound = !Store.sound;
-                        Sfx.play('click');
-                      })),
-                  _Toggle('MUSIC', Store.music, () => setState(() {
-                        Store.music = !Store.music;
-                        Sfx.refreshMusic('home');
-                      })),
-                  _Toggle('HAPTICS', Store.haptics, () => setState(() {
-                        Store.haptics = !Store.haptics;
-                        _buzz();
-                      })),
-                ]),
-              ),
-            ),
-          ),
         ]),
       ),
     );
@@ -810,29 +800,4 @@ class _ChestDialogState extends State<ChestDialog> {
       ),
     );
   }
-}
-
-class _Toggle extends StatelessWidget {
-  final String label;
-  final bool on;
-  final VoidCallback onTap;
-  const _Toggle(this.label, this.on, this.onTap);
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              width: 10,
-              height: 10,
-              color: on ? C.orange : C.line,
-            ),
-            const SizedBox(width: 6),
-            Text(label, style: pixelText(11, on ? Colors.white70 : Colors.white30, false)),
-          ]),
-        ),
-      );
 }
