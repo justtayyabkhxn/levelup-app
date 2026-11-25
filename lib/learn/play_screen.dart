@@ -1,4 +1,4 @@
-// Play: SUBJECT and TOPIC dropdowns over a grid of the 7 game types. Rounds
+// Play: SUBJECT and TOPIC dropdowns over a grid of the 8 game types. Rounds
 // load here, so a thin or offline topic never opens an empty game.
 import 'dart:math';
 

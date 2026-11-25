@@ -102,8 +102,8 @@ void main() {
 
   testWidgets('unavailable types cannot be tapped', (t) async {
     final api = await boot(t, prefs: {'lastSubject': 'science'});
-    // quiz (false) + match, order and spell (missing)
-    expect(find.text('Not enough questions yet'), findsNWidgets(4));
+    // quiz (false) + dash, match, order and spell (missing)
+    expect(find.text('Not enough questions yet'), findsNWidgets(5));
     expect(find.text('NEW'), findsNWidgets(3)); // sprint, pop, sort
     await t.tap(find.text('QUIZ'));
     await t.tap(find.text('SPELL'));
@@ -119,6 +119,7 @@ void main() {
       'sprint': SprintRound('1 + 1 = 2', true, [], null),
       'quiz': QuizRound('Pick b', ['a', 'b', 'c', 'd'], 'b', [], null),
       'pop': PopRound('Pick b', ['a', 'b', 'c', 'd'], 'b', [], null),
+      'dash': QuizRound('Pick b', ['a', 'b', 'c', 'd'], 'b', [], null),
       'match': MatchRound([('1+1', '2')], [], null),
       'sort': SortRound(('A', 'B'), [('x', 0)], [], null),
       'order': OrderRound('Order', ['b', 'a', 'c'], ['a', 'b', 'c'], [], null),

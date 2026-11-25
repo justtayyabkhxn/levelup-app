@@ -28,6 +28,8 @@ abstract class Round {
         return SprintRound('${j['prompt']}', j['truth'] == true, qs, ex, difficulty: difficulty);
       case 'quiz':
         return QuizRound('${j['prompt']}', strs(j['options']), '${j['answer']}', qs, ex, difficulty: difficulty);
+      case 'dash':
+        return QuizRound('${j['prompt']}', strs(j['options']), '${j['answer']}', qs, ex, difficulty: difficulty);
       case 'pop':
         return PopRound('${j['prompt']}', strs(j['options']), '${j['answer']}', qs, ex, difficulty: difficulty);
       case 'match':

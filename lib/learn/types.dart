@@ -1,6 +1,7 @@
-// Subjects and the 7 game types: name, icon, how-to-play rules and the engine.
+// Subjects and the 8 game types: name, icon, how-to-play rules and the engine.
 import '../kit.dart';
 import '../pixel.dart';
+import 'dash.dart';
 import 'match.dart';
 import 'order.dart';
 import 'pick.dart';
@@ -117,6 +118,20 @@ final _orderIcon = Sprite.rows([
   '................', '................', '................', '................',
 ]);
 
+/// Three lanes: blue gates ahead, the orange runner, lane dashes that scroll.
+final _dashIcon = Sprite.art([
+  [
+    '................', '.bbb..bbb..bbb..', '.b.b..bbb..b.b..', '.bbb..bbb..bbb..', '................',
+    '.....w....w.....', '................', '.....w....w.....', '................', '.....w....w.....',
+    '......ooo.......', '......owo.......', '......ooo.......', '.....o...o......', '................', '................',
+  ],
+  [
+    '................', '.bbb..bbb..bbb..', '.b.b..bbb..b.b..', '.bbb..bbb..bbb..', '................',
+    '................', '.....w....w.....', '................', '.....w....w.....', '................',
+    '......ooo.......', '......owo.......', '......ooo.......', '......o.o.......', '................', '................',
+  ],
+]);
+
 /// Letter tiles.
 final _spellIcon = Sprite.rows([
   '................', '................', '................', '................',
@@ -144,6 +159,12 @@ final types = <TypeInfo>[
     ('BONUS', 'Every 3 right in a row earns an extra point, up to +2.'),
     ('AVOID', 'A wrong pop or a missed answer costs a heart.'),
   ], (c, r) => PopGame(c, List<PopRound>.from(r))),
+  TypeInfo('dash', 'Dash', 'Run through the right gate!', _dashIcon, const [
+    ('MOVE', 'Swipe or tap a lane to switch lanes.'),
+    ('GOAL', 'Be in the lane with the right answer when the gates reach you. They get faster.'),
+    ('BONUS', 'Every 3 right in a row earns an extra point, up to +2.'),
+    ('AVOID', 'Running through a wrong gate costs a heart. Three and the run is over.'),
+  ], (c, r) => DashGame(c, List<QuizRound>.from(r))),
   TypeInfo('match', 'Match', 'Pair each question with its answer.', _matchIcon, const [
     ('TAP', 'Tap a left tile, then its answer on the right.'),
     ('GOAL', 'Match all 4 pairs to clear the round.'),

@@ -30,6 +30,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Installs beside the store/release app, so testing against a dev API never logs that one out.
+            applicationIdSuffix = ".dev"
+        }
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
