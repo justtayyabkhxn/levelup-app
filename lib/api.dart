@@ -183,17 +183,48 @@ int coinsFor(int correct, int total, bool newBest) =>
 class Api {
   Api({
     http.Client? client,
-    this.base = const String.fromEnvironment('API_BASE',
-        defaultValue: 'https://levelup.findmytutorindia.com'),
-  }) : _c = client ?? http.Client();
+    List<String>? bases,
+  })  : bases = bases ?? _defaultBases,
+        _c = client ?? http.Client();
+
+  /// Primary backend first, then fallbacks. API_BASE overrides the primary.
+  static const _defaultBases = [
+    String.fromEnvironment('API_BASE', defaultValue: 'https://levelup-fmt.vercel.app'),
+    'https://levelup.findmytutorindia.com',
+  ];
 
   static late Api i;
   final http.Client _c;
-  final String base;
+  final List<String> bases;
+  int _active = 0; // index of the backend that last answered
+
+  String get base => bases[_active];
+
+  /// Tries the last working backend, then the others on network failure
+  /// (no response at all). Any HTTP response, error or not, is final.
+  Future<Map> _send(String method, String path, [Map? body]) async {
+    Object? lastErr;
+    StackTrace? lastSt;
+    for (var n = 0; n < bases.length; n++) {
+      final idx = (_active + n) % bases.length;
+      try {
+        final j = await _sendTo(bases[idx], method, path, body);
+        _active = idx;
+        return j;
+      } on ApiError {
+        _active = idx;
+        rethrow;
+      } catch (e, st) {
+        lastErr = e;
+        lastSt = st;
+      }
+    }
+    Error.throwWithStackTrace(lastErr!, lastSt!);
+  }
 
   /// Throws ApiError for HTTP errors and for a success body that is not a JSON
   /// object ('bad_response'); network failures propagate as-is.
-  Future<Map> _send(String method, String path, [Map? body]) async {
+  Future<Map> _sendTo(String base, String method, String path, [Map? body]) async {
     final req = http.Request(method, Uri.parse('$base/api/v1$path'));
     req.headers['content-type'] = 'application/json';
     final t = Store.token;
